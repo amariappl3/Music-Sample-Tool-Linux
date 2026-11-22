@@ -1,7 +1,7 @@
 # requirements.lock: exact versions and file hashes of every library this tool runs.
 # Written by tools/lock_dependencies.py from requirements.in. Do not edit by hand:
 # run that tool again after upgrading a library.
-# Made 2026-11-21 18:48 with Python 3.14.4 on Linux x86_64.
+# Made 2026-11-22 08:31 with Python 3.14.4 on Linux x86_64.
 # Install exactly this:  pip install --require-hashes -r requirements.lock
 
 brotli==1.2.1 \
@@ -22,9 +22,15 @@ mutagen==1.48.1 \
 pycryptodomex==3.24.2 \
     --hash=sha256:e340408a601003f235b50117cd16f87b2a5b4760765aafe93340eeaadeb0414d
     # pycryptodomex-3.24.2-cp37-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+pyside6-essentials==6.12.0 \
+    --hash=sha256:16f4b5e41daf49235ae048458243da9efe5f3d8040f9cc5aa454ce69893d3bd9
+    # pyside6_essentials-6.12.0-cp310-abi3-manylinux_2_34_x86_64.whl
 requests==2.34.2 \
     --hash=sha256:2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0
     # requests-2.34.2-py3-none-any.whl
+shiboken6==6.12.0 \
+    --hash=sha256:3bde565bb0890044b5c7f63808adddede5abc241e9395a2bfed61919884d6240
+    # shiboken6-6.12.0-cp310-abi3-manylinux_2_34_x86_64.whl
 urllib3==2.8.0 \
     --hash=sha256:0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3
     # urllib3-2.8.0-py3-none-any.whl
