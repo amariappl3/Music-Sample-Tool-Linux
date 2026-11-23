@@ -97,7 +97,7 @@ def _reap_orphan_mpv() -> None:
     A kept-alive mpv is spared if it is the remembered live session. A
     foreground mpv is spared while its owner process is alive. Anything
     younger than 15 seconds is spared.
-    Called by: main() at start and at exit, and MpvSession.refresh().
+    Called by: _prepare_run() at start and at exit, and MpvSession.refresh().
     """
     if not sys.platform.startswith("linux"):
         return
