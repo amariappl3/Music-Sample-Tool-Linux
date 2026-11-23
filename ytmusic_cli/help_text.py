@@ -21,7 +21,7 @@ from .constants import PROG
 # the parser and the topic list pick it up automatically.
 HELP_TOPICS = {
     "overview": """\
-YouTube Music CLI (version 14.2.2)
+YouTube Music CLI (version 14.3.0)
 
 Search YouTube Music, stream or download tracks, and keep a persistent
 play queue that survives restarts. Playback runs in a background mpv
@@ -1046,7 +1046,7 @@ WHERE THINGS ARE STORED
 def _help_text(topic: Optional[str] = None) -> str:
     """The text of one help topic (default: overview), ready to show.
 
-    "{prog}" in the text becomes how you run the program ("python 14.2.2.py")
+    "{prog}" in the text becomes how you run the program ("python 14.3.0.py")
     and "{prog_file}" just the file name. The overview ends with the list
     of topics. Called by: _print_help(), services.help_text() (the window).
     """
