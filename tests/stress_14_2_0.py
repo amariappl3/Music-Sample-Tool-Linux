@@ -14,7 +14,7 @@ RUN (as your normal account, in the venv you use for the tool):
     python tests/stress_14_2_0.py --only C,D      just some sections (letters below)
     python tests/stress_14_2_0.py --log out.txt   also save the full report and every
                                             old suite's raw output to a file
-Run it from the project folder (YTMusicToolFiles). It finds 14.2.0 by
+Run it from the project folder (YTMusicToolFiles/Final). It finds 14.2.0 by
 itself: one folder up from this file (tests/), or this file's own folder.
 Your old suites are in tests/legacy (or pass --legacy DIR); the adapter,
 compat_single_module.py, is next to this file. tests/legacy/retired holds
@@ -59,7 +59,10 @@ SECTIONS (each result line starts with its letter and number)
        OBSOLETE, not FAIL
     U  14.2.0: the shared core (tests/test_14_core.py), anonymous-first
        logins (tests/test_14_logins.py) and the window
-       (tests/test_14_gui.py, skipped without PySide6); `gui` without a
+       (tests/test_14_gui.py, skipped without PySide6); YouTube Music,
+       yt-dlp and AcoustID answers replayed offline, damaged answers
+       included (tests/test_14_youtube.py; a WARN asks you to refresh the
+       real recordings: python tools/record_fixtures.py); `gui` without a
        desktop; the window's code checked at start; the command line never
        loads the window
 
@@ -1567,7 +1570,7 @@ try:
     if section("U", "14.2.0: the shared core and the window"):
         # U1-U3: the three 14.0.0 test files, each line "  PASS  ..." / "  FAIL  ...".
         for name, limit in (("test_14_core.py", 300), ("test_14_logins.py", 300),
-                            ("test_14_gui.py", 300)):
+                            ("test_14_gui.py", 300), ("test_14_youtube.py", 300)):
             path = PROJECT / "tests" / name
             if not path.is_file():
                 result("SKIP", f"{name}: not found in tests/")
@@ -1594,6 +1597,12 @@ try:
                 check(summary, False, "crashed: " + (raw.strip().splitlines() or ["(no output)"])[-1][:200], secs)
             else:
                 check(summary, not fails and passes > 0, " | ".join(fails[:6]), secs)
+            # test_14_youtube.py asks for fresh recordings of YouTube Music's real
+            # answers when they are missing or old (14.2.1): a WARN, not a failure.
+            refresh = [line.strip()[len("REFRESH"):].strip() for line in raw.splitlines()
+                       if line.strip().startswith("REFRESH ")]
+            if refresh:
+                result("WARN", "please refresh the recorded YouTube Music answers", refresh[0])
 
         # U4: `gui` without a desktop session: one clear line, no Qt crash.
         env = {k: v for k, v in TEST_ENV.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY", "QT_QPA_PLATFORM")}
