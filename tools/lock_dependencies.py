@@ -25,6 +25,7 @@ Nothing is installed or removed. Run it again after upgrading a library.
 import argparse
 import hashlib
 import importlib.metadata as metadata
+import os
 import platform
 import subprocess
 import sys
@@ -42,6 +43,25 @@ except ImportError:                      # pip always carries its own copy
 PROJECT = Path(__file__).resolve().parent.parent
 REQUIREMENTS_IN = PROJECT / "requirements.in"
 LOCK = PROJECT / "requirements.lock"
+
+
+def check_target() -> Path:
+    """The file --check compares with: the packaged launcher's record if it names one, else requirements.lock.
+
+    The packaged tool (ytmusictool_linux / ytmusictool_mac) builds its own
+    runtime and keeps yt-dlp up to date. It records exactly what it installed
+    and names that file in YTMUSIC_LOCK_FILE, so the self-check (H13) compares
+    with what is really meant to be installed. Anything but an absolute path
+    to a regular file (not a link) is reported and ignored.
+    Called by: main() (--check).
+    """
+    named = os.environ.get("YTMUSIC_LOCK_FILE", "")
+    if named:
+        path = Path(named)
+        if path.is_absolute() and path.is_file() and not path.is_symlink():
+            return path
+        print(f"YTMUSIC_LOCK_FILE names {named!r}, which is not a regular file; using {LOCK.name}.")
+    return LOCK
 
 
 def read_requirements_in(path: Path) -> list[Requirement]:
@@ -165,7 +185,7 @@ def main() -> int:
     ap.add_argument("--check", action="store_true", help="offline: compare what is installed with the lock")
     opt = ap.parse_args()
     if opt.check:
-        return check(LOCK)
+        return check(check_target())
     pins, problems = installed_closure(read_requirements_in(REQUIREMENTS_IN))
     if problems:
         print("Fix these first (install what requirements.in needs):")
