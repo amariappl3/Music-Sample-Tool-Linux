@@ -261,7 +261,7 @@ def fake_request(payload, *, start):
     SENT.append((payload, start))
     if payload["op"] == "status":
         return STATUS
-    if payload["op"] == "add2":                     # 14.3.2: "add" plus the quality
+    if payload["op"] == "add3":                     # 14.3.3: "add" plus quality and sample rate
         return {"ok": True, "job": 5, "tracks": len(payload["tasks"]), "placed": [1, 0], "held": 0}
     if payload["op"] == "answer":
         return {"ok": True, "saved": payload["apply_all"]}
@@ -293,9 +293,10 @@ yt = type("YT", (), {"library_root": _home})()
 lines = services.start_download(yt, "song words", "song", audio_format="opus")  # type: ignore[arg-type]
 added = SENT[-1][0]
 check("start_download queues the tracks with the background downloader (starting it)",
-      added["op"] == "add2" and SENT[-1][1] is True and added["mode"] == "park"
+      added["op"] == "add3" and SENT[-1][1] is True and added["mode"] == "park"
       and TrackTask(**added["tasks"][0]).audio_format == "opus"
-      and added["tasks"][0]["audio_quality"] == "auto", repr(added)[:200])
+      and added["tasks"][0]["audio_quality"] == "96k" and added["tasks"][0]["sample_rate"] == "auto",
+      repr(added)[:200])
 check("... anonymous: no login is attached", added["tasks"][0]["cookie_source"] is None)
 check("... and says where the tracks went", lines[0].startswith("Queued job 5: 1 track(s)"), repr(lines))
 for bad in (("", "song", "m4a"), ("x", "artist", "m4a"), ("x", "song", "aiff")):
@@ -821,24 +822,37 @@ finally:
     services.saved_download_format = real_saved
 cookie_files.store_download_format("m4a")
 
-print("18. download quality: per format, checked everywhere (14.3.2)")
+print("18. download quality and sample rate: per format, checked everywhere (14.3.2, 14.3.3)")
 from dataclasses import asdict  # noqa: E402
 from ytmusic_cli import background, download  # noqa: E402
-from ytmusic_cli.constants import AUDIO_QUALITIES, quality_problem  # noqa: E402
-check("every format has 'auto' first; best has nothing else",
+from ytmusic_cli.constants import (  # noqa: E402
+    AUDIO_QUALITIES, AUDIO_SAMPLE_RATES, DEFAULT_AUDIO_QUALITIES, quality_problem, sample_rate_problem,
+)
+check("every format has 'auto' first; best has nothing else; the same formats everywhere",
       all(q[0] == "auto" for q in AUDIO_QUALITIES.values()) and AUDIO_QUALITIES["best"] == ("auto",)
-      and set(AUDIO_QUALITIES) == set(AUDIO_FORMATS))
-check("pairings: mp3 320k yes, flac 320k no, m4a 16bit no, best auto only",
+      and set(AUDIO_QUALITIES) == set(AUDIO_FORMATS) == set(AUDIO_SAMPLE_RATES) == set(DEFAULT_AUDIO_QUALITIES))
+check("lower bitrates are offered (m4a 64k, mp3 64k, opus 32k)",
+      "64k" in AUDIO_QUALITIES["m4a"] and "64k" in AUDIO_QUALITIES["mp3"] and "32k" in AUDIO_QUALITIES["opus"])
+check("each built-in default is one of its format's own choices",
+      all(quality_problem(f, q) is None for f, q in DEFAULT_AUDIO_QUALITIES.items()))
+check("pairings: mp3 320k yes, flac 320k no, m4a 16bit no, best auto only, opus 44.1k no",
       quality_problem("mp3", "320k") is None and quality_problem("flac", "320k")
       and quality_problem("m4a", "16bit") and quality_problem("best", "auto") is None
-      and "no quality setting" in quality_problem("best", "128k"))
-check("with nothing saved, every format is 'auto'",
-      all(cookie_files.saved_download_quality(f) == "auto" for f in AUDIO_FORMATS))
+      and "no quality setting" in quality_problem("best", "128k")
+      and sample_rate_problem("opus", "44.1k") and sample_rate_problem("wav", "44.1k") is None)
+check("with nothing saved: the balanced defaults (m4a 128k, mp3 192k, opus 96k, flac/wav 16bit); rate auto",
+      {f: cookie_files.saved_download_quality(f) for f in AUDIO_FORMATS} == DEFAULT_AUDIO_QUALITIES
+      and DEFAULT_AUDIO_QUALITIES == {"m4a": "128k", "mp3": "192k", "opus": "96k", "flac": "16bit",
+                                      "wav": "16bit", "best": "auto"}
+      and all(cookie_files.saved_sample_rate(f) == "auto" for f in AUDIO_FORMATS))
 cookie_files.store_download_quality("mp3", " 320K ")
 cookie_files.store_download_quality("flac", "24bit")
-check("a quality is saved per format (case and spaces forgiven)",
+cookie_files.store_download_quality("m4a", "auto")
+cookie_files.store_sample_rate("wav", "44.1K")
+check("each format keeps its own (case and spaces forgiven); 'auto' is kept when it is not the default",
       cookie_files.saved_download_quality("mp3") == "320k" and cookie_files.saved_download_quality("flac") == "24bit"
-      and cookie_files.saved_download_quality("m4a") == "auto")
+      and cookie_files.saved_download_quality("m4a") == "auto" and cookie_files.saved_download_quality("opus") == "96k"
+      and cookie_files.saved_sample_rate("wav") == "44.1k" and cookie_files.saved_sample_rate("flac") == "auto")
 for fmt, bad in (("flac", "320k"), ("mp3", "16bit"), ("best", "128k"), ("mp3", "999k"), ("mp3", "../x"),
                  ("aiff", "auto"), ("mp3", "\x1b[31m")):
     try:
@@ -846,68 +860,95 @@ for fmt, bad in (("flac", "320k"), ("mp3", "16bit"), ("best", "128k"), ("mp3", "
         check(f"refused: {fmt} at {bad!r}", False)
     except services.YTMusicWrapperError:
         check(f"refused: {fmt} at {bad!r}", cookie_files.saved_download_quality("mp3") == "320k")
-cookie_files.store_download_quality("flac", "auto")
-check("saving 'auto' removes that format's entry",
-      cookie_files._load_cookie_config().get("download_quality") == {"mp3": "320k"})
+for fmt, bad in (("opus", "44.1k"), ("mp3", "96k"), ("wav", "22k")):
+    try:
+        cookie_files.store_sample_rate(fmt, bad)
+        check(f"refused: sample rate {bad!r} for {fmt}", False)
+    except services.YTMusicWrapperError:
+        check(f"refused: sample rate {bad!r} for {fmt}", True)
+cookie_files.store_download_quality("flac", "16bit")
+cookie_files.store_download_quality("m4a", "128k")
+cookie_files.store_sample_rate("wav", "auto")
+check("saving a format's built-in default removes its entry",
+      cookie_files._load_cookie_config().get("download_quality") == {"mp3": "320k"}
+      and "download_sample_rate" not in cookie_files._load_cookie_config())
 cfg = cookie_files._load_cookie_config()
 cfg["download_quality"] = {"mp3": "16bit", "wav": ["x"], "evil": "320k"}
+cfg["download_sample_rate"] = {"opus": "44.1k"}
 cookie_files._save_cookie_config(cfg)
 recorder = Recorder()
 set_ui(recorder)
-check("a damaged saved quality is ignored with a warning, never used",
-      cookie_files.saved_download_quality("mp3") == "auto" and cookie_files.saved_download_quality("wav") == "auto"
+check("a damaged saved value is ignored with a warning, never used (the built-in default instead)",
+      cookie_files.saved_download_quality("mp3") == "192k" and cookie_files.saved_download_quality("wav") == "16bit"
+      and cookie_files.saved_sample_rate("opus") == "auto"
       and any(error for _text, error in recorder.said), str(recorder.said))
 set_ui(TerminalUI())
 cfg["download_quality"] = "not a dict"
 cookie_files._save_cookie_config(cfg)
-check("... even when it is not a dict", cookie_files.saved_download_quality("mp3") == "auto")
-cookie_files.store_download_quality("mp3", "auto")
-check("... and saving over it leaves a clean file", "download_quality" not in cookie_files._load_cookie_config())
-extract: dict = {}
-check("a bitrate becomes yt-dlp's preferredquality (kbps), no ffmpeg options",
-      download._quality_args("mp3", "192k", extract) == [] and extract == {"preferredquality": "192"})
-extract = {}
-check("a bit depth becomes fixed ffmpeg options (flac 16bit: s16; wav 24bit: pcm_s24le)",
-      download._quality_args("flac", "16bit", extract) == ["-sample_fmt", "s16"] and extract == {}
-      and download._quality_args("wav", "24bit", {}) == ["-c:a", "pcm_s24le"])
-check("'auto' changes nothing", download._quality_args("m4a", "auto", extract) == [] and extract == {})
-try:
-    download._quality_args("m4a", "24bit", {})
-    check("a bad pairing is refused again just before yt-dlp runs", False)
-except services.YTMusicWrapperError:
-    check("a bad pairing is refused again just before yt-dlp runs", True)
+check("... even when it is not a dict", cookie_files.saved_download_quality("mp3") == "192k")
+cookie_files.store_download_quality("mp3", "192k")
+cookie_files.store_sample_rate("opus", "auto")
+check("... and saving over it leaves a clean file", "download_quality" not in cookie_files._load_cookie_config()
+      and "download_sample_rate" not in cookie_files._load_cookie_config())
+plan = download._encoding_plan("mp3", "192k")
+check("mp3: a bitrate is yt-dlp's preferredquality (kbps), its own conversion",
+      plan.extract_quality == "192" and not plan.own and plan.extract_args == ())
+plan = download._encoding_plan("mp3", "128k", "44.1k")
+check("... with a sample rate: -ar 44100", plan.extract_args == ("-ar", "44100"))
+check("flac/wav: fixed bit-depth options (flac 16bit: s16; wav 24bit: pcm_s24le), plus a rate",
+      download._encoding_plan("flac", "16bit").extract_args == ("-sample_fmt", "s16")
+      and download._encoding_plan("wav", "24bit", "48k").extract_args == ("-c:a", "pcm_s24le", "-ar", "48000"))
+plan = download._encoding_plan("m4a", "96k")
+check("m4a/opus with a bitrate: the tool re-encodes itself (yt-dlp would copy and ignore it)",
+      plan.own and plan.own_args == ("-c:a", "aac", "-b:a", "96k")
+      and download._encoding_plan("opus", "32k").own_args == ("-c:a", "libopus", "-b:a", "32k"))
+check("m4a/opus at auto: YouTube's stream, untouched (no own step)",
+      download._encoding_plan("m4a", "auto") == download._EncodingPlan()
+      and download._encoding_plan("m4a", "auto", "44.1k").own_args == ("-c:a", "aac", "-ar", "44100"))
+for args in (("m4a", "24bit"), ("opus", "96k", "44.1k"), ("mp3", "999k")):
+    try:
+        download._encoding_plan(*args)
+        check(f"a bad pairing is refused again just before yt-dlp runs {args}", False)
+    except services.YTMusicWrapperError:
+        check(f"a bad pairing is refused again just before yt-dlp runs {args}", True)
 task = download.TrackTask(video_id="AAAAAAAAAAA", url="https://music.youtube.com/watch?v=AAAAAAAAAAA",
-                          title="t", audio_format="flac", audio_quality="24bit")
-check("the background downloader takes a quality that fits its format",
-      background._task_from_dict(asdict(task)).audio_quality == "24bit")
+                          title="t", audio_format="flac", audio_quality="24bit", sample_rate="44.1k")
+got = background._task_from_dict(asdict(task))
+check("the background downloader takes a quality and rate that fit the format",
+      got.audio_quality == "24bit" and got.sample_rate == "44.1k")
 old = asdict(task)
 old.pop("audio_quality")
-check("... and a track sent without one (an older client) gets 'auto'",
-      background._task_from_dict(old).audio_quality == "auto")
-check("... a quality sent as null counts as 'auto' (an optional field left out)",
-      background._task_from_dict(dict(asdict(task), audio_quality=None)).audio_quality == "auto")
-for bad in ("320k", 24, ["24bit"], "x" * 500):
-    sent = dict(asdict(task), audio_quality=bad)
+old.pop("sample_rate")
+got = background._task_from_dict(old)
+check("... a track sent without them (an older client) gets 'auto'", got.audio_quality == got.sample_rate == "auto")
+check("... a quality or rate sent as null counts as 'auto' (an optional field left out)",
+      background._task_from_dict(dict(asdict(task), audio_quality=None, sample_rate=None)).sample_rate == "auto")
+for field, bad in (("audio_quality", "320k"), ("audio_quality", 24), ("audio_quality", ["24bit"]),
+                   ("audio_quality", "x" * 500), ("sample_rate", "96k"), ("sample_rate", 44100)):
     try:
-        background._task_from_dict(sent)
-        check(f"... a quality that does not fit is refused: {str(bad)[:12]!r}", False)
+        background._task_from_dict(dict(asdict(task), **{field: bad}))
+        check(f"... refused: {field}={str(bad)[:12]!r}", False)
     except services.YTMusicWrapperError:
-        check(f"... a quality that does not fit is refused: {str(bad)[:12]!r}", True)
-parsed = parser.parse_args(["download", "x", "--format", "mp3", "--quality", "128k"])
-check("`download --quality 128k` is parsed (one download only)",
-      parsed.quality == "128k" and parsed.default_quality is None)
-try:
-    with contextlib.redirect_stderr(io.StringIO()):
-        parser.parse_args(["download", "x", "--quality", "999k"])
-    check("--quality refuses a value no format has", False)
-except SystemExit:
-    check("--quality refuses a value no format has", True)
+        check(f"... refused: {field}={str(bad)[:12]!r}", True)
+parsed = parser.parse_args(["download", "x", "--format", "mp3", "--quality", "64k", "--sample-rate", "44.1k"])
+check("`download --quality 64k --sample-rate 44.1k` is parsed (one download only)",
+      parsed.quality == "64k" and parsed.sample_rate == "44.1k" and parsed.default_quality is None
+      and parsed.default_sample_rate is None)
+for bad in (["--quality", "999k"], ["--sample-rate", "96k"]):
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            parser.parse_args(["download", "x", *bad])
+        check(f"refused by the parser: {bad}", False)
+    except SystemExit:
+        check(f"refused by the parser: {bad}", True)
 cookie_files.store_download_format("flac")
 out = io.StringIO()
 with contextlib.redirect_stdout(out):
-    code = commands_download._cmd_download(parser.parse_args(["download", "--default-quality", "16bit"]), False)
-check("`download --default-quality 16bit` saves it for the default format (flac), downloads nothing",
-      code == 0 and cookie_files.saved_download_quality("flac") == "16bit", out.getvalue())
+    code = commands_download._cmd_download(parser.parse_args(
+        ["download", "--default-quality", "24bit", "--default-sample-rate", "44.1k"]), False)
+check("`download --default-quality 24bit --default-sample-rate 44.1k` saves both for the default format",
+      code == 0 and cookie_files.saved_download_quality("flac") == "24bit"
+      and cookie_files.saved_sample_rate("flac") == "44.1k", out.getvalue())
 try:
     with contextlib.redirect_stdout(io.StringIO()):
         commands_download._cmd_download(parser.parse_args(["download", "--default-format", "m4a",
@@ -915,11 +956,12 @@ try:
     check("--default-quality that does not fit the format is refused", False)
 except services.YTMusicWrapperError as exc:
     check("--default-quality that does not fit the format is refused", "m4a" in str(exc), str(exc))
-try:
-    services.start_download(yt, "x", "song", audio_format="mp3", audio_quality="24bit")
-    check("services.start_download refuses a quality that does not fit", False)
-except services.YTMusicWrapperError as exc:
-    check("services.start_download refuses a quality that does not fit", "mp3" in str(exc), str(exc))
+for kw in ({"audio_quality": "24bit"}, {"sample_rate": "96k"}):
+    try:
+        services.start_download(yt, "x", "song", audio_format="mp3", **kw)
+        check(f"services.start_download refuses {kw}", False)
+    except services.YTMusicWrapperError as exc:
+        check(f"services.start_download refuses {kw}", "mp3" in str(exc), str(exc))
 real_request = commands_download._dl_request
 commands_download._dl_request = lambda payload, start: {"ok": False, "error": "unknown request"}
 try:
@@ -928,11 +970,10 @@ try:
 except services.YTMusicWrapperError as exc:
     check("an older downloader still running is named, with what to do",
           "older version" in str(exc) and "--stop" in str(exc), str(exc))
-except TypeError as exc:
-    check("an older downloader still running is named, with what to do", False, f"signature: {exc}")
 finally:
     commands_download._dl_request = real_request
-cookie_files.store_download_quality("flac", "auto")
+cookie_files.store_download_quality("flac", "16bit")
+cookie_files.store_sample_rate("flac", "auto")
 cookie_files.store_download_format("m4a")
 
 print("19. notes: keys from links, limits, a damaged or hostile file (14.3.2)")
@@ -1050,6 +1091,235 @@ try:
           and "deleted" in said and store.get("song:DDDDDDDDDDD") is None, said[-400:])
 finally:
     notes._config_dir = real_dir
+
+print("21. archival copies of notes, and notes bundles (14.3.3)")
+import json as _json2  # noqa: E402
+import shutil as _shutil  # noqa: E402
+import subprocess as _sp  # noqa: E402
+import zipfile  # noqa: E402
+from ytmusic_cli import note_copies, notes_bundle  # noqa: E402
+from ytmusic_cli.storage import LibraryIndex  # noqa: E402
+lib_root = _home / "copies-lib"
+(lib_root / "Art" / "Alb").mkdir(parents=True)
+track = lib_root / "Art" / "Alb" / "Song [CCCCCCCCCCC].m4a"
+ffmpeg_bin = _shutil.which("ffmpeg")
+if ffmpeg_bin:
+    _sp.run([ffmpeg_bin, "-nostdin", "-v", "error", "-f", "lavfi", "-i", "sine=duration=1", "-metadata",
+             "comment=https://music.youtube.com/watch?v=CCCCCCCCCCC", "-metadata", "artist=Art", str(track)],
+            check=True, timeout=60)
+else:
+    track.write_bytes(b"\0" * 2048)
+LibraryIndex(lib_root).record("CCCCCCCCCCC", track, artist="Art", album="Alb", title="Song")
+nstore = notes.NotesStore()
+nstore.set("song:CCCCCCCCCCC", "keep this one")
+check("copies are off until turned on: nothing is written with the music",
+      note_copies.copies_setting() == (False, False)
+      and note_copies.update_copies("song:CCCCCCCCCCC", lib_root) == []
+      and not note_copies.sidecar_path(track).exists())
+said = note_copies.store_copies("file")
+done = note_copies.update_copies("song:CCCCCCCCCCC", lib_root)
+side = note_copies.sidecar_path(track)
+check("file: a .note.txt beside the track, with the song's name and link, then the note (0600)",
+      "beside" in said and side.name == "Song [CCCCCCCCCCC].note.txt"
+      and side.read_text(encoding="utf-8").startswith("YouTube Music note: Song\nhttps://music.youtube.com/watch?v=CCCCCCCCCCC")
+      and side.read_text(encoding="utf-8").rstrip().endswith("keep this one")
+      and (side.stat().st_mode & 0o777) == 0o600, str(done))
+
+
+def comment_of(path):
+    """The comment tag of a file, read with ffprobe."""
+    out = _sp.run(["ffprobe", "-v", "error", "-show_entries", "format_tags=comment", "-of", "csv=p=0", str(path)],
+                  capture_output=True, text=True, timeout=60).stdout.strip()
+    return out.strip('"')
+
+
+if ffmpeg_bin and _shutil.which("ffprobe"):
+    note_copies.store_copies("both")
+    note_copies.update_copies("song:CCCCCCCCCCC", lib_root)
+    check("tags: the comment holds the note, then the song's link; the other tags stay",
+          comment_of(track) == "keep this one\n\nhttps://music.youtube.com/watch?v=CCCCCCCCCCC"
+          and "Art" in _sp.run(["ffprobe", "-v", "error", "-show_entries", "format_tags=artist", "-of", "csv=p=0",
+                                str(track)], capture_output=True, text=True).stdout, comment_of(track))
+    nstore.set("song:CCCCCCCCCCC", "")
+    note_copies.update_copies("song:CCCCCCCCCCC", lib_root)
+    check("a deleted note: the .note.txt goes, and the comment is the link alone again (nothing lost)",
+          not side.exists() and comment_of(track) == "https://music.youtube.com/watch?v=CCCCCCCCCCC")
+    nstore.set("song:CCCCCCCCCCC", "back again")
+    trap = track.with_name(f"{track.stem}.notetag{track.suffix}")
+    trap.symlink_to(_home / "tag-elsewhere.m4a")
+    try:
+        note_copies.update_copies("song:CCCCCCCCCCC", lib_root)
+        check("a temporary tag file that is a link is refused (nothing written through it)", False)
+    except services.YTMusicWrapperError:
+        check("a temporary tag file that is a link is refused (nothing written through it)",
+              not (_home / "tag-elsewhere.m4a").exists())
+    trap.unlink()
+side_trap = note_copies.sidecar_path(track)
+side_trap.unlink(missing_ok=True)
+side_trap.symlink_to(_home / "side-elsewhere.txt")
+note_copies.store_copies("file")
+try:
+    note_copies.update_copies("song:CCCCCCCCCCC", lib_root)
+    check("a .note.txt that is a link is refused (never written through)", False)
+except services.YTMusicWrapperError:
+    check("a .note.txt that is a link is refused (never written through)",
+          not (_home / "side-elsewhere.txt").exists())
+side_trap.unlink()
+for bad in ("all", "", "../x"):
+    try:
+        note_copies.store_copies(bad)
+        check(f"--copies refuses {bad!r}", False)
+    except services.YTMusicWrapperError:
+        check(f"--copies refuses {bad!r}", True)
+note_copies.store_copies("none")
+check("off again: the setting is gone, copies already written are left", "note_copies" not in
+      cookie_files._load_cookie_config())
+nstore.set("album:MPREb_abcdefg", "an album note")
+bundle = _home / "export-one"
+report = notes_bundle.export_bundle(bundle, lib_root, store=nstore)
+zpath = _home / "export-one.zip"
+with zipfile.ZipFile(zpath) as z:
+    names = sorted(z.namelist())
+    manifest = _json2.loads(z.read("manifest.json"))
+check("export: a new .zip with the manifest, every note as text, and the song's track",
+      report.notes == 2 and report.tracks == 1 and zpath.is_file() and (zpath.stat().st_mode & 0o777) == 0o600
+      and "audio/Art/Alb/Song [CCCCCCCCCCC].m4a" in names and "notes/album_MPREb_abcdefg.txt" in names
+      and manifest["audio"]["song:CCCCCCCCCCC"]["artist"] == "Art", str(names))
+try:
+    notes_bundle.export_bundle(zpath, lib_root, store=nstore)
+    check("export never overwrites a file", False)
+except services.YTMusicWrapperError:
+    check("export never overwrites a file", not list(_home.glob(".export-one.zip.part")))
+other_cfg = _home / "other-cfg"
+other_lib = _home / "other-lib"
+other_store = notes.NotesStore(other_cfg)
+other_store.set("album:MPREb_abcdefg", "their own album note")
+saved_cfg_env = os.environ["XDG_CONFIG_HOME"]
+report = notes_bundle.import_bundle(zpath, other_lib, store=other_store)
+check("import: new notes added, a note you have with other text kept as yours, the track placed and recorded",
+      report.notes == 1 and report.kept == 1 and report.tracks == 1
+      and other_store.get("album:MPREb_abcdefg").text == "their own album note"
+      and other_store.get("song:CCCCCCCCCCC").text == "back again"
+      and (LibraryIndex(other_lib).lookup("CCCCCCCCCCC") or Path("/")).resolve()
+      == (other_lib / "Art" / "Alb" / "Song [CCCCCCCCCCC].m4a").resolve(), str(report))
+report = notes_bundle.import_bundle(zpath, other_lib, replace=True, store=other_store)
+check("import --replace takes the bundle's text; a track you have is not copied again",
+      other_store.get("album:MPREb_abcdefg").text == "an album note" and report.tracks == 0)
+
+
+def hostile(name, files, manifest_audio=None, notes_part=None):
+    """A bundle made to attack: `files` {name: bytes}, a manifest naming them."""
+    path = _home / f"hostile-{name}.zip"
+    with zipfile.ZipFile(path, "w") as z:
+        for member, data in files.items():
+            if member.startswith("LINK:"):
+                info = zipfile.ZipInfo(member[5:])
+                info.external_attr = (0o120777 << 16)
+                z.writestr(info, data)
+            else:
+                z.writestr(member, data)
+        z.writestr("manifest.json", _json2.dumps({"format": "ytmusic-notes-bundle", "version": 1,
+                                                  "notes": notes_part or {}, "audio": manifest_audio or {}}))
+    return path
+
+
+lib3 = _home / "lib3"
+for label, rel in (("dotdot", "../../escape.m4a"), ("absolute", "/tmp/escape.m4a"), ("backslash", "..\\x.m4a"),
+                   ("script", "Art/run.sh"), ("control", "Art/\x1b[31m.m4a")):
+    path = hostile(label, {f"audio/{rel}": b"x" * 100},
+                   {"song:DDDDDDDDDDD": {"path": rel, "artist": "A", "album": "B", "title": "T"}})
+    report = notes_bundle.import_bundle(path, lib3, store=notes.NotesStore(_home / f"cfg-{label}"))
+    check(f"hostile bundle ({label}): the track is refused and nothing lands outside the library",
+          report.tracks == 0 and report.skipped and not (_home / "escape.m4a").exists()
+          and not Path("/tmp/escape.m4a").exists(), str(report.skipped))
+path = hostile("link", {"LINK:audio/Art/l.m4a": b"/etc/passwd"},
+               {"song:DDDDDDDDDDD": {"path": "Art/l.m4a"}})
+report = notes_bundle.import_bundle(path, lib3, store=notes.NotesStore(_home / "cfg-link"))
+check("hostile bundle (a link inside the zip): never followed or made",
+      report.tracks == 0 and not (lib3 / "Art" / "l.m4a").exists(), str(report.skipped))
+(lib3 / "Art").mkdir(parents=True, exist_ok=True)
+(lib3 / "Out").symlink_to(_home)
+path = hostile("symlinked-folder", {"audio/Out/escape2.m4a": b"x" * 100},
+               {"song:EEEEEEEEEEE": {"path": "Out/escape2.m4a"}})
+report = notes_bundle.import_bundle(path, lib3, store=notes.NotesStore(_home / "cfg-sf"))
+check("hostile bundle (a library folder that is a link out): refused", report.tracks == 0
+      and not (_home / "escape2.m4a").exists(), str(report.skipped))
+path = hostile("notes", {}, None, {"song:../x": {"text": "a"}, "evil:AAAAAAAAAAA": {"text": "b"},
+                                   "song:FFFFFFFFFFF": {"text": "ok\x1b]52;c;x\x07"},
+                                   "song:GGGGGGGGGGG": {"text": "y" * (notes._MAX_NOTE_CHARS + 5)}})
+st = notes.NotesStore(_home / "cfg-notes")
+report = notes_bundle.import_bundle(path, lib3, store=st)
+check("hostile bundle (bad notes): bad keys and over-long notes skipped; text cleaned like a typed note",
+      report.notes == 1 and st.get("song:FFFFFFFFFFF").text == "ok]52;c;x" and len(report.skipped) == 3,
+      str(report.skipped))
+bomb = _home / "bomb.zip"
+with zipfile.ZipFile(bomb, "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("manifest.json", b" " * (notes_bundle._MAX_MANIFEST_BYTES + 10))
+try:
+    notes_bundle.import_bundle(bomb, lib3, store=notes.NotesStore(_home / "cfg-bomb"))
+    check("a manifest bigger than its cap (a zip bomb) is refused while reading", False)
+except services.YTMusicWrapperError as exc:
+    check("a manifest bigger than its cap (a zip bomb) is refused while reading", "too big" in str(exc), str(exc))
+fake = _home / "fake.zip"
+with zipfile.ZipFile(fake, "w") as z:
+    z.writestr("manifest.json", '{"format": "something-else", "notes": {}}')
+for label, path in (("another kind of zip", fake), ("not a zip at all", zpath.with_name("plain.txt"))):
+    if label == "not a zip at all":
+        path.write_text("hello", encoding="utf-8")
+    try:
+        notes_bundle.import_bundle(path, lib3, store=notes.NotesStore(_home / "cfg-fake"))
+        check(f"refused: {label}", False)
+    except services.YTMusicWrapperError:
+        check(f"refused: {label}", True)
+
+# Takeover review (14.3.3): damaged zips are refused with a message, sizes are counted as read.
+def damaged(name, manifest_audio, files, flip):
+    """A stored (uncompressed) bundle with one byte changed in the member named `flip` (a bad checksum)."""
+    path = _home / f"damaged-{name}.zip"
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:
+        for member, data in files.items():
+            z.writestr(member, data)
+        z.writestr("manifest.json", _json2.dumps({"format": "ytmusic-notes-bundle", "version": 1,
+                                                  "notes": {"song:HHHHHHHHHHH": {"text": "fine"}},
+                                                  "audio": manifest_audio}))
+    raw = bytearray(path.read_bytes())
+    marker = b'"fine"' if flip == "manifest.json" else files[flip][:16]
+    at = raw.index(marker) + 2
+    raw[at] ^= 0x01
+    path.write_bytes(bytes(raw))
+    return path
+
+
+path = damaged("manifest", {}, {}, "manifest.json")
+try:
+    notes_bundle.import_bundle(path, lib3, store=notes.NotesStore(_home / "cfg-dm"))
+    check("a bundle whose manifest fails its checksum is refused with a message (no crash)", False)
+except services.YTMusicWrapperError as exc:
+    check("a bundle whose manifest fails its checksum is refused with a message (no crash)",
+          "damaged" in str(exc), str(exc))
+path = damaged("track", {"song:IIIIIIIIIII": {"path": "Art/bad.m4a"}},
+               {"audio/Art/bad.m4a": b"TRACKDATA-" * 50}, "audio/Art/bad.m4a")
+report = notes_bundle.import_bundle(path, lib3, store=notes.NotesStore(_home / "cfg-dt"))
+check("... a track that fails its checksum is skipped and named; nothing half-written is left",
+      report.tracks == 0 and report.notes == 1 and any("IIIIIIIIIII" in s for s in report.skipped)
+      and not (lib3 / "Art" / "bad.m4a").exists() and not list((lib3 / "Art").glob(".*.import")),
+      str(report.skipped))
+real_total = notes_bundle._MAX_TOTAL_BYTES
+notes_bundle._MAX_TOTAL_BYTES = 1500
+try:
+    path = hostile("total", {"audio/Big/one.m4a": b"a" * 1000, "audio/Big/two.m4a": b"b" * 1000},
+                   {"song:JJJJJJJJJJJ": {"path": "Big/one.m4a"}, "song:KKKKKKKKKKK": {"path": "Big/two.m4a"}})
+    report = notes_bundle.import_bundle(path, lib3, store=notes.NotesStore(_home / "cfg-total"))
+    check("the bundle's size limit counts the bytes really written (the second track stops, nothing left of it)",
+          report.tracks == 1 and len(report.skipped) == 1 and not list((lib3 / "Big").glob(".*.import")),
+          str(report.skipped))
+finally:
+    notes_bundle._MAX_TOTAL_BYTES = real_total
+try:
+    notes_bundle.import_bundle(_home, lib3, store=notes.NotesStore(_home / "cfg-dir"))
+    check("importing a folder (not a file) is refused", False)
+except services.YTMusicWrapperError:
+    check("importing a folder (not a file) is refused", True)
 
 print("20. leaving no empty folders behind at exit (14.3.2)")
 from ytmusic_cli import keyring_logins  # noqa: E402

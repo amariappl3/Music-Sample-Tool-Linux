@@ -7,6 +7,8 @@ What the terminal sets with global options, the window keeps between runs:
                      anonymous first means: leave it empty)
     message log      shown or hidden (View > Show message log; 14.2.0)
     theme            light/dark mode and accent colour (View > Theme; 14.2.0)
+    notes editor     the text editor the pop-out notes editor offers (14.3.3;
+                     asked the first time the pop-out opens)
 
 They are stored in window.json in your private config folder
 (~/.config/ytmusic-cli, made 0700), written atomically with 0600
@@ -21,9 +23,10 @@ from pathlib import Path
 from typing import Any, Optional
 
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QPushButton, QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QPushButton, QVBoxLayout, QWidget,
 )
 
+from ytmusic_cli import note_editors, services
 from ytmusic_cli.constants import _DEFAULT_LIBRARY, _MAX_INPUT, YTMusicWrapperError
 from ytmusic_cli.cookie_files import _atomic_write_private, _config_dir
 from ytmusic_cli.hardening import _read_small_file
@@ -46,6 +49,7 @@ class WindowSettings:
     show_log: bool = True
     theme_mode: str = theme.DEFAULT_MODE        # one of theme.MODES
     theme_accent: str = theme.DEFAULT_ACCENT    # one of theme.ACCENTS
+    notes_editor: Optional[str] = None          # note_editors id; None: not chosen yet (14.3.3)
 
 
 def _path() -> Path:
@@ -85,6 +89,12 @@ def load() -> WindowSettings:
         settings.auth = clean(raw["auth"])
     if isinstance(raw.get("show_log"), bool):         # absent in 14.1.x files: shown
         settings.show_log = raw["show_log"]
+    editor = raw.get("notes_editor")                   # absent before 14.3.3: not chosen yet
+    if isinstance(editor, str) and editor in note_editors.known_editor_ids():
+        settings.notes_editor = editor
+    elif editor is not None:
+        get_ui().say(f"Warning: {path}: notes_editor is not a known text editor; you will be asked again.",
+                     error=True)
     # The theme: only a value the menu offers; anything else is said and replaced by the default.
     for key, offered in (("theme_mode", dict(theme.MODES)), ("theme_accent", dict(theme.ACCENTS))):
         value = raw.get(key)
@@ -105,7 +115,7 @@ def save(settings: WindowSettings) -> None:
     """
     body = {"outdir": settings.outdir, "use_tracker": settings.use_tracker, "auth": settings.auth,
             "show_log": settings.show_log, "theme_mode": settings.theme_mode,
-            "theme_accent": settings.theme_accent}
+            "theme_accent": settings.theme_accent, "notes_editor": settings.notes_editor}
     _atomic_write_private(_path(), (json.dumps(body, indent=2) + "\n").encode("utf-8"))
 
 
@@ -137,6 +147,25 @@ class SettingsDialog(QDialog):
         self.auth = text_box("No auth file (anonymous first)", _MAX_INPUT)
         self.auth.setText(current.auth or "")
         self.auth_button = QPushButton("Choose ...")
+        # 14.3.3: the text editor the pop-out notes editor offers (installed system editors only).
+        self.notes_editor = QComboBox()
+        self.notes_editor.setAccessibleName("Text editor for notes")
+        self.notes_editor.addItem("Not chosen yet (asked when the pop-out editor opens)", None)
+        from .notes_box import editor_choices          # here: notes_box imports nothing from settings
+        for editor_id, label in editor_choices():
+            self.notes_editor.addItem(label, editor_id)
+        found = self.notes_editor.findData(current.notes_editor) if current.notes_editor else 0
+        self.notes_editor.setCurrentIndex(max(found, 0))
+        # 14.3.3: archival copies of song notes, kept with the downloaded tracks (note --copies).
+        self.note_copies = QComboBox()
+        self.note_copies.setAccessibleName("Archival copies of notes")
+        for value, label in (("none", "None (notes stay in the tool only)"),
+                             ("file", "A .note.txt beside each downloaded song"),
+                             ("tags", "In each downloaded song's comment tag"),
+                             ("both", "Both (recommended for archiving)")):
+            self.note_copies.addItem(label, value)
+        self._copies_before = services.notes_copies_choice()
+        self.note_copies.setCurrentIndex(max(self.note_copies.findData(self._copies_before), 0))
         self.problem = plain_label("")
         layout = QVBoxLayout(self)
         for label, box, button in (("Library folder (--outdir):", self.outdir, self.outdir_button),
@@ -148,6 +177,10 @@ class SettingsDialog(QDialog):
             row.addWidget(button)
             layout.addLayout(row)
         layout.addWidget(self.tracker)
+        layout.addWidget(plain_label("Text editor for notes (the pop-out editor's \"Open in text editor\"):"))
+        layout.addWidget(self.notes_editor)
+        layout.addWidget(plain_label("Archival copies of your song notes, kept with the music (optional):"))
+        layout.addWidget(self.note_copies)
         layout.addWidget(plain_label("Changes restart the window's connection to YouTube Music. "
                                      "The player keeps playing."))
         layout.addWidget(self.problem)
@@ -181,6 +214,11 @@ class SettingsDialog(QDialog):
             return
         self.accept()
 
+    def copies_change(self) -> Optional[str]:
+        """The archival-copies choice if it was changed, else None. Called by: MainWindow, after OK."""
+        chosen = str(self.note_copies.currentData())
+        return chosen if chosen != self._copies_before else None
+
     def result_settings(self) -> WindowSettings:
         """What the dialog shows now, as settings. Called by: MainWindow, after OK."""
         return WindowSettings(outdir=clean(self.outdir.text()) or _DEFAULT_LIBRARY,
@@ -188,4 +226,5 @@ class SettingsDialog(QDialog):
                               auth=clean(self.auth.text()) or None,
                               show_log=self._current.show_log,
                               theme_mode=self._current.theme_mode,
-                              theme_accent=self._current.theme_accent)
+                              theme_accent=self._current.theme_accent,
+                              notes_editor=self.notes_editor.currentData())

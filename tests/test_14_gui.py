@@ -221,7 +221,12 @@ services.charts_listing = lambda client, country="US": (
                                                             [SONG, ARTIST]))[1]
 services.download_format_default = lambda: STATE["format"]
 STATE["quality"] = {"mp3": "320k"}
-services.download_quality_default = lambda fmt: STATE["quality"].get(fmt, "auto")
+services.download_quality_default = lambda fmt: STATE["quality"].get(fmt, {"flac": "16bit"}.get(fmt, "auto"))
+STATE["rate"] = {}
+services.download_sample_rate_default = lambda fmt: STATE["rate"].get(fmt, "auto")
+services.set_download_sample_rate_default = lambda fmt, r: (CALLS.append(("default rate", fmt, r)),
+                                                            STATE["rate"].update({fmt: r}),
+                                                            f"{fmt} downloads now use sample rate {r}.")[2]
 services.set_download_quality_default = lambda fmt, q: (CALLS.append(("default quality", fmt, q)),
                                                         STATE["quality"].update({fmt: q}),
                                                         f"{fmt} downloads now use quality {q}.")[2]
@@ -431,7 +436,7 @@ check("Make default saves it (download --default-format) and the box shows the n
 # 14.3.2: the quality box follows the format in use.
 check("the quality box offers the format in use's choices (flac: a bit depth)",
       [d.audio_quality.itemData(i) for i in range(1, d.audio_quality.count())] == ["auto", "16bit", "24bit"]
-      and d.audio_quality.itemText(0) == "Default (auto)")
+      and d.audio_quality.itemText(0) == "Default (16bit)")
 d.audio_format.setCurrentIndex(d.audio_format.findData("mp3"))
 check("... mp3: bitrates, and mp3's own saved default", d.audio_quality.itemText(0) == "Default (320k)"
       and d.audio_quality.findData("128k") > 0 and d.audio_quality.findData("16bit") < 0)
@@ -451,6 +456,24 @@ d.default_button.click()
 check("Make default with only a quality picked saves it for the default format (flac)",
       wait_until(lambda: ("default quality", "flac", "24bit") in CALLS)
       and wait_until(lambda: d.audio_quality.itemText(0) == "Default (24bit)"))
+# 14.3.3: the sample-rate box, the same way.
+check("the sample-rate box offers auto, 44.1k, 48k for flac (default: auto)",
+      [d.sample_rate.itemData(i) for i in range(1, d.sample_rate.count())] == ["auto", "44.1k", "48k"]
+      and d.sample_rate.itemText(0) == "Default (auto)" and d.sample_rate.isEnabled())
+d.audio_format.setCurrentIndex(d.audio_format.findData("opus"))
+check("... opus is always 48 kHz: the box is off", not d.sample_rate.isEnabled())
+d.audio_format.setCurrentIndex(0)
+d.sample_rate.setCurrentIndex(d.sample_rate.findData("44.1k"))
+d.target.setText("https://music.youtube.com/watch?v=RRRRRRRRRRR")
+d.download_button.click()
+check("a picked sample rate goes to that download only (with the format shown); the box goes back",
+      wait_until(lambda: OPTS.get("download", {}).get("sample_rate") == "44.1k")
+      and d.sample_rate.currentIndex() == 0, str(OPTS.get("download")))
+d.sample_rate.setCurrentIndex(d.sample_rate.findData("48k"))
+d.default_button.click()
+check("Make default saves a sample rate for the default format",
+      wait_until(lambda: ("default rate", "flac", "48k") in CALLS)
+      and wait_until(lambda: d.sample_rate.itemText(0) == "Default (48k)"))
 d.target.clear()
 win.search.results.setCurrentRow(2)                     # an artist
 check("Download is off for an artist", not win.search.download_button.isEnabled())
@@ -599,7 +622,8 @@ d.target.setText("some song")
 d.kind.setCurrentIndex(0)
 d.download_button.click()
 check("download: --index, --limit, --album-fill, --video, --no-skip-existing, --yes, --cookies",
-      wait_until(lambda: OPTS.get("download") == {"audio_quality": None, "index": 2, "limit": 30,
+      wait_until(lambda: OPTS.get("download") == {"audio_quality": None, "sample_rate": None, "index": 2,
+                                                  "limit": 30,
                                                   "album_fill": "playlist",
                                                   "video": True, "skip_existing": False,
                                                   "never_ask": True, "login": "firefox"}),
@@ -1116,6 +1140,7 @@ check("... they show with YTMUSIC_TRACE=1, and Qt's errors always print",
 
 print("16. notes in the sidebar (14.3.2)")
 from ytmusic_cli.notes import NotesStore, _MAX_NOTE_CHARS  # noqa: E402
+from ytmusic_gui import settings as window_settings_module  # noqa: E402
 nb, s = win.notes, win.search
 other = NotesStore()                                   # "a terminal": a second writer of the same file
 
@@ -1170,22 +1195,113 @@ nb.text.setPlainText("")
 check("empty text deletes the note", wait_until(lambda: other.get("song:AAAAAAAAAAA") is None))
 s.words.setText("https://music.youtube.com/playlist?list=PLabcdefgh")
 s.search_button.click()
-check("a list opened from a link: the box offers 'the list shown' too",
-      wait_until(lambda: s.results.count() == 2) and wait_until(lambda: nb.target.count() == 2)
-      and not nb.target.isHidden())
-nb.target.setCurrentIndex(nb.target.findData("listing"))
-check("... which is the playlist's note (playlist:ID)", nb.current_key() == "playlist:PLabcdefgh")
+check("a list opened from a link shows the WHOLE list's note first (playlist:ID), not its first track's",
+      wait_until(lambda: s.results.count() == 2) and wait_until(lambda: nb.current_key() == "playlist:PLabcdefgh")
+      and not nb.each_track.isHidden() and not nb.each_track.isChecked(), str(nb.current_key()))
 nb.text.setPlainText("road trip")
 nb.save()
 check("... saved for the playlist", note_text("playlist:PLabcdefgh") == "road trip")
 s.results.setCurrentRow(1)
-check("a single click on a track goes back to the row's note", nb.target.currentData() == "row"
-      and nb.current_key() is not None and nb.current_key().startswith("song:"), str(nb.current_key()))
+check("clicking a track keeps the list's note (the tracks are a separate option)",
+      nb.current_key() == "playlist:PLabcdefgh")
+nb.each_track.click()
+check("'Each track' on: the box follows the track clicked",
+      nb.current_key() == "song:TTTTTTTTTTT", str(nb.current_key()))
+s.results.setCurrentRow(0)
+check("... another track: its own note", nb.current_key() == "song:AAAAAAAAAAA", str(nb.current_key()))
+nb.each_track.click()
+check("'Each track' off: back to the whole list's note", nb.current_key() == "playlist:PLabcdefgh"
+      and nb.text.toPlainText() == "road trip")
 win.queue.entries.setCurrentRow(-1)
 win.queue.entries.setCurrentRow(1)
 picked = win.queue.selected_entry()
-check("a queue entry has its song's note", picked is not None and nb.current_key() == f"song:{picked.video_id}"
-      and nb.target.count() == 1 and nb.target.isHidden(), f"{nb.current_key()} {picked}")
+check("a queue entry has its song's note (no list: no 'Each track')",
+      picked is not None and nb.current_key() == f"song:{picked.video_id}" and nb.each_track.isHidden(),
+      f"{nb.current_key()} {picked}")
+# The pop-out editor; the first time, the text editor to offer is asked.
+import ytmusic_gui.notes_box as notes_box_module  # noqa: E402
+asked = []
+win._settings.notes_editor = None
+
+
+def fake_choice_exec(dialog):
+    """The first-time question: answered with the system's default editor."""
+    asked.append([dialog.choice.itemData(i) for i in range(dialog.choice.count())])
+    dialog.choice.setCurrentIndex(max(dialog.choice.findData("system"), 0))
+    return 1
+
+
+notes_box_module.EditorChoiceDialog.exec = fake_choice_exec
+nb.text.setPlainText("")
+nb.text.setPlainText("y" * 650)
+check("a note growing past 600 characters opens the pop-out editor by itself; the first time, the editor is asked",
+      nb.is_popped_out() and len(asked) == 1 and asked[0][0] == "built-in"
+      and win._settings.notes_editor == asked[0][-1 if "system" not in asked[0] else asked[0].index("system")],
+      f"{asked} {win._settings.notes_editor}")
+check("... the choice is kept in window.json", window_settings_module.load().notes_editor == win._settings.notes_editor)
+nb.popout.text.setPlainText("typed in the pop-out")
+check("the pop-out edits the same note as the box (one text), and it is saved the same way",
+      nb.text.toPlainText() == "typed in the pop-out"
+      and wait_until(lambda: note_text(nb.current_key()) == "typed in the pop-out"))
+nb.popout.close()
+nb.text.setPlainText("z" * 700)
+check("... it opens by itself only once per note (closing it is respected)", not nb.is_popped_out())
+nb.text.setPlainText("short again")
+wait_until(lambda: not nb.is_saving_pending())
+launched = []
+real_open = notes_box_module.note_editors.open_in_editor
+notes_box_module.note_editors.open_in_editor = lambda editor, path: launched.append((editor.id, path))
+try:
+    nb.pop_out()
+    check("'Open in text editor' is offered once an editor is chosen", not nb.popout.external_button.isHidden())
+    nb.popout.external_button.click()
+    path = launched[-1][1] if launched else None
+    check("... it hands the editor a private copy of the note (0600, in the private runtime folder)",
+          path is not None and path.read_text(encoding="utf-8") == "short again"
+          and (path.stat().st_mode & 0o777) == 0o600
+          and str(path).startswith(os.environ["XDG_RUNTIME_DIR"]), str(launched))
+    if path is not None:
+        replacement = path.with_name("editor-save.tmp")      # how most editors save: a new file, renamed
+        replacement.write_text("edited in a text editor\n\x1b[31m", encoding="utf-8")
+        os.replace(replacement, path)
+        check("... a save in the editor comes back as the note (cleaned) and is saved",
+              wait_until(lambda: nb.text.toPlainText() == "edited in a text editor\n[31m")
+              and wait_until(lambda: note_text(nb.current_key()) == "edited in a text editor\n[31m"),
+              nb.text.toPlainText())
+        path.write_text("x" * (_MAX_NOTE_CHARS + 50), encoding="utf-8")
+        check("... an editor save over the limit is not taken, and says so",
+              wait_until(lambda: "Not taken" in nb.state.text()) and nb.text.toPlainText().startswith("edited"),
+              nb.state.text())
+        # 14.3.3 (takeover review): a save in the editor after you clicked another item is not lost.
+        edited_key = nb.current_key()
+        path.write_text("short again", encoding="utf-8")
+        wait_until(lambda: note_text(edited_key) == "short again")
+        s.results.setCurrentRow((s.results.currentRow() + 1) % s.results.count())
+        moved_on = nb.current_key() != edited_key
+        path.write_text("saved in the editor later", encoding="utf-8")
+        check("... a save in the editor after clicking another item still reaches its own note",
+              moved_on and wait_until(lambda: note_text(edited_key) == "saved in the editor later")
+              and nb.text.toPlainText() != "saved in the editor later", f"{edited_key} {nb.current_key()}")
+        other.set(edited_key, "changed in a terminal meanwhile")
+        path.write_text("an editor save on an old version", encoding="utf-8")
+        check("... but never over a version changed somewhere else since (said in the log)",
+              wait_until(lambda: "was not taken" in win.log.toPlainText())
+              and note_text(edited_key) == "changed in a terminal meanwhile")
+    win._settings.notes_editor = "built-in"
+    nb.popout.close()
+    nb.pop_out()
+    check("with 'only the built-in editor' chosen, no outside editor is offered",
+          nb.popout.external_button.isHidden())
+    nb.popout.close()
+finally:
+    notes_box_module.note_editors.open_in_editor = real_open
+saved_window = window_settings_module._path().read_bytes()
+window_settings_module._path().write_text('{"notes_editor": "/home/me/evil.sh"}', encoding="utf-8")
+check("a notes_editor in window.json that is not on the fixed list is ignored (asked again), never started",
+      window_settings_module.load().notes_editor is None)
+window_settings_module._path().write_bytes(saved_window)
+check("editor choices: only installed system programs, from a fixed list (never one in your home folder)",
+      all(e.program.startswith(("/usr/", "/bin/", "/snap/")) for e in notes_box_module.note_editors.installed_editors()))
 s.words.setText("daft punk")
 s.search_button.click()
 wait_until(lambda: s.results.count() == 3)
@@ -1208,6 +1324,51 @@ s.results.setCurrentRow(2)
 check("... fixed: notes are back", nb.text.isEnabled() and nb.text.toPlainText() == "seen live 2019")
 nb.text.setPlainText("typed just before closing")
 
+print("16b. notes: export / import bundles and archival copies in the window (14.3.3)")
+from PySide6.QtWidgets import QFileDialog as _QFD, QMessageBox as _QMB  # noqa: E402
+from ytmusic_gui import settings as settings_module  # noqa: E402
+from ytmusic_cli import note_copies as note_copies_module  # noqa: E402
+bundle_lib = _home / "bundle-lib"
+bundle_lib.mkdir(exist_ok=True)
+win._library_root = bundle_lib
+other.set("album:MPREb_abcdefg", "exported from the window")
+saved_dialogs = (_QFD.getSaveFileName, _QFD.getOpenFileName, _QMB.question)
+try:
+    _QFD.getSaveFileName = staticmethod(lambda *a, **k: (str(_home / "window-export.zip"), ""))
+    _QMB.question = staticmethod(lambda *a, **k: _QMB.StandardButton.No)
+    win.export_notes()
+    check("File > Export notes writes a bundle (notes only when 'No' to the tracks), on a worker",
+          wait_until(lambda: (_home / "window-export.zip").is_file())
+          and wait_until(lambda: "Exported" in win.log.toPlainText()))
+    win.export_notes()
+    check("... exporting again to the same name is refused (nothing overwritten), said in the log",
+          wait_until(lambda: "already exists" in win.log.toPlainText()))
+    other.set("album:MPREb_abcdefg", "changed after the export")
+    _QFD.getOpenFileName = staticmethod(lambda *a, **k: (str(_home / "window-export.zip"), ""))
+    win.import_notes()
+    check("File > Import notes, keeping yours: your newer text stays, and that is said",
+          wait_until(lambda: "kept as yours" in win.log.toPlainText())
+          and note_text("album:MPREb_abcdefg") == "changed after the export")
+    _QMB.question = staticmethod(lambda *a, **k: _QMB.StandardButton.Yes)
+    win.import_notes()
+    check("... taking the bundle's text when asked to",
+          wait_until(lambda: note_text("album:MPREb_abcdefg") == "exported from the window"))
+    (_home / "not-a-bundle.zip").write_text("hello", encoding="utf-8")
+    _QFD.getOpenFileName = staticmethod(lambda *a, **k: (str(_home / "not-a-bundle.zip"), ""))
+    win.import_notes()
+    check("... a file that is not a bundle is refused, said in the log",
+          wait_until(lambda: "cannot be read as a bundle" in win.log.toPlainText()))
+finally:
+    _QFD.getSaveFileName, _QFD.getOpenFileName, _QMB.question = saved_dialogs
+dialog = settings_module.SettingsDialog(win._settings, win)
+check("Settings offers the archival copies (none, file, tags, both); none until you choose",
+      [dialog.note_copies.itemData(i) for i in range(dialog.note_copies.count())] == ["none", "file", "tags", "both"]
+      and dialog.note_copies.currentData() == "none" and dialog.copies_change() is None)
+dialog.note_copies.setCurrentIndex(dialog.note_copies.findData("file"))
+check("... a changed choice is reported to the window", dialog.copies_change() == "file")
+dialog.deleteLater()
+check("... and it is the same setting as `note --copies`", note_copies_module.copies_choice() == "none")
+
 print("17. closing")
 answers.clear()
 t = threading.Thread(target=ask, args=("line",))
@@ -1223,6 +1384,8 @@ check("after closing, questions are not asked any more", not services.get_ui().i
 check("closing deletes the logins the window opened, right away", not opened_by_window.exists())
 check("closing saves a note typed in the last second",
       note_text("artist:UCabcdefghij") == "typed just before closing")
+check("closing deletes the text editors' private copies of notes",
+      not any((Path(os.environ["XDG_RUNTIME_DIR"]) / "ytmusic-cli" / "note-edits").glob("*.txt")))
 
 if SIMULATED:
     from PySide6.QtCore import USED
