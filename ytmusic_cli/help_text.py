@@ -346,6 +346,9 @@ COOKIES (saved logins; see `help cookies`. Prints text only, never JSON)
     {prog} cookies choose [--for download|mpv|both]
     {prog} cookies folder [PATH | default]
     {prog} cookies remove NAME [--yes]
+    {prog} cookies encrypt-old           encrypt profiles saved before
+                                         14.4.0 (plain NAME.txt), then
+                                         delete the plain copies
     {prog} cookies login                     sign in with a browser
     {prog} cookies logout NAME | --all [--yes]
 
@@ -942,8 +945,13 @@ THE COOKIE FOLDER
     Profiles in an old folder are not moved.
     A saved cookies.txt profile is encrypted with AES-256 GPG as NAME.gpg.
     The same password is used for browser logins and saved profiles. Old
-    plaintext .txt profiles are reported by `cookies status`; re-import them
-    under the same name, then delete the old file.
+    plaintext .txt profiles (saved before 14.4.0) are reported by `cookies
+    status` and no longer used. This encrypts each with your password,
+    checks that it opens to the same cookies, and only then overwrites and
+    deletes the plain copy (one that fails is named and left as it was):
+        {prog} cookies encrypt-old
+    Saved profiles and logins need GPG (Linux: sudo apt install gnupg;
+    Mac: brew install gnupg); the rest of the tool works without it.
 
 WHAT HAPPENS TO THE COOKIES
     - Each download works on a private copy of the file, deleted when
