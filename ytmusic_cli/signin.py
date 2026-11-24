@@ -531,7 +531,7 @@ def _clear_all_logins() -> list[str]:
     folder = _cookie_folder(create=False)
     for name in _list_profiles(folder):
         with contextlib.suppress(OSError):
-            (folder / f"{name}.txt").unlink()
+            (folder / f"{name}.gpg").unlink()
             removed.append(f"cookie profile '{name}'")
     with contextlib.suppress(YTMusicWrapperError, OSError):
         opened = [entry for entry in _unlocked_dir().iterdir()

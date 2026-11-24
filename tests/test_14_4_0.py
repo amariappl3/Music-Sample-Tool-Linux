@@ -1,8 +1,8 @@
-"""Tests for 14.3.2 that you can run on your own computer.
+"""Tests for 14.4.0 that you can run on your own computer.
 
 Run as your normal account (not root), from the project folder:
-    python tests/test_14_3_2.py
-(or pass the folder that holds 14.3.2.py and ytmusic_cli/). Use the same
+    python tests/test_14_4_0.py
+(or pass the folder that holds 14.4.0.py and ytmusic_cli/). Use the same
 Python/venv you run the tool with.
 
 Safe to run: every test uses throw-away folders for HOME and the runtime
@@ -14,8 +14,10 @@ under /tmp; it is deleted at the end. Needs gpg, gpg-connect-agent and gpgconf i
 
 Checks:
   1. each ytmusic_cli module imports on its own (fresh Python each time)
-  2. every 12.2.1 command and subcommand still exists
-  3. `cookies keep`: the password is asked once with keep on, every time
+  2. a saved cookie profile is GPG AES-256 ciphertext, contains no cookie
+     value at rest, and opens only through the existing Netscape validator
+  3. every 12.2.1 command and subcommand still exists
+  4. `cookies keep`: the password is asked once with keep on, every time
      with it off, again after forgetting; opened logins are deleted
   4. `cookies keep test` (the built-in self-test) passes
   5. browser ownership: root-owned programs pass, yours only with
@@ -23,8 +25,8 @@ Checks:
   6. the browser starts without LD_PRELOAD and friends, PATH root-only
   7. mpv's private folder is in the runtime folder, and only our folders
      are ever deleted
-  8. 14.3.2.py refuses to start when another account could change the code
-  9. the background downloader starts from 14.3.2.py and stops
+  8. 14.4.0.py refuses to start when another account could change the code
+  9. the background downloader starts from 14.4.0.py and stops
 Prints PASS/FAIL per check; exit code 0 only if all passed.
 """
 import contextlib
@@ -40,9 +42,9 @@ from pathlib import Path
 if len(sys.argv) > 2:
     sys.exit(__doc__)
 PROJECT = Path(sys.argv[1]).resolve() if len(sys.argv) == 2 else Path(__file__).resolve().parent.parent
-ENTRY = PROJECT / "14.3.2.py"
+ENTRY = PROJECT / "14.4.0.py"
 if not ENTRY.is_file() or not (PROJECT / "ytmusic_cli").is_dir():
-    sys.exit(f"{PROJECT} does not hold 14.3.2.py and ytmusic_cli/")
+    sys.exit(f"{PROJECT} does not hold 14.4.0.py and ytmusic_cli/")
 if os.getuid() == 0:
     sys.exit("Run this as your normal account, not root (the ownership checks need it).")
 
@@ -68,7 +70,7 @@ def check(label, ok, detail=""):
 
 
 def run(*args, timeout=60):
-    """Run 14.3.2.py with `args` in the throw-away HOME; return (exit code, output)."""
+    """Run 14.4.0.py with `args` in the throw-away HOME; return (exit code, output)."""
     done = subprocess.run([sys.executable, str(ENTRY), *args], capture_output=True, text=True,
                           timeout=timeout, stdin=subprocess.DEVNULL)
     return done.returncode, done.stdout + done.stderr
@@ -113,7 +115,40 @@ try:
     from ytmusic_cli import cookie_files, cookies_command, keyring_logins, signin  # noqa: E402
     logins = _Joined(signin, keyring_logins, cookie_files, cookies_command)
 
-    print("2. every 12.2.1 command still exists")
+    print("2. imported cookie profiles are encrypted before storage")
+    import base64
+    from types import SimpleNamespace
+    marker = b"COOKIE_SECRET_MARKER"
+    plain = b"# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t2000000000\tSID\t" + marker + b"\n"
+    original_gpg, original_new = keyring_logins._gpg, keyring_logins._ask_new_password
+    original_ask = keyring_logins._ask_password
+    crypto_calls = []
+    def fake_gpg(arguments, data, password, home=None):
+        crypto_calls.append(tuple(arguments))
+        if "--decrypt" in arguments:
+            try:
+                clear = base64.b64decode(data.splitlines()[1], validate=True)
+            except Exception:
+                return subprocess.CompletedProcess([], 2, b"", b"bad ciphertext")
+            return subprocess.CompletedProcess([], 0, clear, b"")
+        sealed = b"-----BEGIN PGP MESSAGE-----\n" + base64.b64encode(data) + b"\n"
+        return subprocess.CompletedProcess([], 0, sealed, b"")
+    keyring_logins._gpg = fake_gpg
+    keyring_logins._ask_new_password = lambda: "one shared password"
+    keyring_logins._ask_password = lambda prompt: "one shared password"
+    sealed = keyring_logins._seal_cookie_profile(plain)
+    check("GPG requests AES-256 with the strong SHA-512 S2K settings",
+          ("--cipher-algo", "AES256") in tuple(zip(crypto_calls[0], crypto_calls[0][1:]))
+          and "--s2k-count" in crypto_calls[0] and "65011712" in crypto_calls[0]
+          and "--s2k-digest-algo" in crypto_calls[0] and "SHA512" in crypto_calls[0])
+    check("stored profile does not contain a cookie value", marker not in sealed)
+    check("authenticated profile decrypts to validated Netscape data",
+          keyring_logins._open_cookie_profile(sealed) == plain)
+    keyring_logins._gpg = original_gpg
+    keyring_logins._ask_new_password = original_new
+    keyring_logins._ask_password = original_ask
+
+    print("3. every 12.2.1 command still exists")
     import argparse
 
     def names(parser, path=()):
@@ -133,7 +168,7 @@ try:
     check(f"all {len(expected)} commands of 12.2.1 present", expected <= have, str(sorted(expected - have)))
     check("new: cookies user-browsers", "cookies user-browsers" in have)
 
-    print("3. cookies keep: when the password is asked")
+    print("4. cookies keep: when the password is asked")
     cookies = b"# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t2000000000\tSID\tabc\n"
     sealed = logins._gpg(["--symmetric", "--armor", "--cipher-algo", "AES256", "--s2k-mode", "3",
                           "--s2k-digest-algo", "SHA512", "--s2k-count", "65011712", "--output", "-"],
@@ -251,19 +286,19 @@ try:
     check("our folder is deleted", not folder.exists())
     check("a folder elsewhere is NOT deleted", other.exists())
 
-    print("8. 14.3.2.py refuses code others could change")
+    print("8. 14.4.0.py refuses code others could change")
     copy = SCRATCH / "copy"
     shutil.copytree(PROJECT / "ytmusic_cli", copy / "ytmusic_cli",
                     ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copy2(ENTRY, copy / "14.3.2.py")
+    shutil.copy2(ENTRY, copy / "14.4.0.py")
 
     def start_copy():
-        """Run the copied 14.3.2.py --version; return (exit code, output)."""
-        done = subprocess.run([sys.executable, str(copy / "14.3.2.py"), "--version"],
+        """Run the copied 14.4.0.py --version; return (exit code, output)."""
+        done = subprocess.run([sys.executable, str(copy / "14.4.0.py"), "--version"],
                               capture_output=True, text=True, timeout=60)
         return done.returncode, done.stdout + done.stderr
     code, out = start_copy()
-    check("starts normally", code == 0 and "14.3.2" in out, out.strip())
+    check("starts normally", code == 0 and "14.4.0" in out, out.strip())
     target = copy / "ytmusic_cli" / "signin.py"
     target.chmod(0o646)
     code, out = start_copy()
@@ -282,7 +317,7 @@ try:
     import time
     time.sleep(2)
     code, out = run("download", "--status")
-    check("starts from 14.3.2.py and reports 'running'", "running" in out, out.strip()[:120])
+    check("starts from 14.4.0.py and reports 'running'", "running" in out, out.strip()[:120])
     run("download", "--stop")
     time.sleep(3)
     left = subprocess.run(["pgrep", "-f", f"{ENTRY} _downloader"], capture_output=True, text=True)

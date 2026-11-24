@@ -1,6 +1,6 @@
 """ytmusic_cli/help_text.py: the text of `help <topic>` (HELP_TOPICS) and how it is printed.
 
-Sections in this file (same numbers as in 12.2.1):
+Sections in this file:
     3b. HELP TOPICS
 """
 
@@ -27,18 +27,29 @@ Search YouTube Music, stream or download tracks, and keep a persistent
 play queue that survives restarts. Playback runs in a background mpv
 process that later commands (skip, pause, queue ...) talk to.
 
-INSTALL (one time)
-    Needs Python 3.9+ on Linux (macOS works too, without orphan cleanup).
+FIRST START (the Linux package)
+    This folder includes a private, verified Python setup. From a terminal
+    opened in this folder, run:
 
-        python -m pip install --upgrade pip   # first, in a new .venv: its
-                                              # own pip is often outdated
-        pip install ytmusicapi yt-dlp
-        pip install pyacoustid        # optional: AcoustID tag checking
-        sudo apt install mpv ffmpeg libchromaprint-tools
+        bash "Start YTMusic Tool.sh"
 
-THE WINDOW (14.2.0)
-    {prog} gui              the window. Needs PySide6:  pip install PySide6-Essentials
-                            (or, pinned: pip install --require-hashes -r requirements.lock)
+    The first start takes a few minutes and opens the window when ready.
+    Later, choose YTMusic Tool from your applications menu, double-click
+    YTMusic Tool.desktop, or run a terminal command such as:
+
+        ./ytmusic search "daft punk"
+        ./ytmusic gui
+
+    No system-wide install or administrator password is needed. For the
+    full setup, updates, moving or removing the package, see QUICK START.md.
+    Developers running the source directly need the libraries and programs
+    pinned in launcher/lock/req-linux-x86_64.txt and launcher/lock/explicit-linux-64.txt,
+    and must use a Python environment the safety checks trust. The packaged
+    launcher is the recommended way to run this copy.
+
+THE WINDOW
+    {prog} gui              opens the window. The package includes what it
+                            needs; a source-only checkout needs PySide6.
     Pages, in the sidebar on the left (Ctrl+1 ... Ctrl+5):
       Listen                search (or paste a YouTube link: its tracks are
                             listed); play, add to the queue, download or open
@@ -65,7 +76,7 @@ THE WINDOW (14.2.0)
     artist to open it (list what it holds; Back returns). For a whole album
     or playlist on show: Add all, Download all.
     Menus: File (Settings: library folder, tracker, auth file; kept in
-    window.json, 0600), View (pages, the message log, Theme: light, dark or
+    window.json with private file permissions), View (pages, the message log, Theme: light, dark or
     like your system, and an accent colour, lavender by default), Playback,
     Logins, Help (keyboard shortcuts). Space plays/pauses in the result and
     queue lists; Esc drops the jobs still waiting their turn.
@@ -75,6 +86,20 @@ THE WINDOW (14.2.0)
     The window refuses to run as root, and only one window opens at a
     time. The commands below keep working as before; the window and the
     commands share the same queue, player, downloader and logins.
+
+YOUR FILES AND NOTES
+    Downloads go to ~/Music/YTMusic unless you choose another folder with
+    --outdir. The queue and downloaded-file index live in that library.
+    Settings, saved login profiles and notes live under
+    ~/.config/ytmusic-cli. Notes are plain text in a private-permission
+    file; do not put passwords, recovery codes or other secrets in notes.
+    Saved account logins use the system keyring or password-protected
+    encryption. Exported cookie files and ytmusicapi auth files are still
+    sensitive: keep them private and remove them when no longer needed.
+    Imported cookie profiles and saved browser logins are encrypted with
+    AES-256 GPG. The same password can unlock them. The GUI asks once per
+    session; terminal commands ask when they need the password. Never share
+    that password. Source exports and ytmusicapi auth files remain plaintext.
 
 QUICK START
     {prog} search "daft punk around the world"
@@ -867,7 +892,7 @@ STEP 1  Export cookies.txt
 STEP 2  Import it
     {prog} cookies import ~/Downloads/cookies.txt --name work --for both
 
-    The file is copied into your cookie folder with permissions 0600.
+    The file is encrypted with GPG and saved as a private .gpg profile.
     Your original file is not deleted. Delete it yourself when done.
 
 STEP 3  Choose a default for each job
@@ -896,6 +921,10 @@ THE COOKIE FOLDER
     writable by other accounts. (Unlike a single file, the folder cannot
     be in the runtime folder: saved profiles would vanish at logout.)
     Profiles in an old folder are not moved.
+    A saved cookies.txt profile is encrypted with AES-256 GPG as NAME.gpg.
+    The same password is used for browser logins and saved profiles. Old
+    plaintext .txt profiles are reported by `cookies status`; re-import them
+    under the same name, then delete the old file.
 
 WHAT HAPPENS TO THE COOKIES
     - Each download works on a private copy of the file, deleted when
@@ -930,9 +959,9 @@ WHAT THE TOOL DOES TO PROTECT THEM
       not touched.
     - The auth file's contents are never printed, logged, or handed to
       mpv or yt-dlp. They are sent to YouTube Music over HTTPS only.
-    - Saved cookie files live in a cookie folder inside your home folder
-      that only you can change (the default one is 0700), and each file
-      is 0600. Cookie values are never printed or logged. Each file is
+    - Saved cookie files live as AES-256 GPG encrypted files in a cookie
+      folder inside your home folder (0700; files 0600). Cookie values
+      are never printed or logged. Each file is
       checked before every use. yt-dlp and mpv only get a private copy,
       deleted when they finish, so yt-dlp cannot rewrite the file you
       saved.
@@ -964,9 +993,10 @@ WHAT NO TOOL CAN PROTECT
       backups you do not control, and git repositories.
     - Saved cookie files are as sensitive as the auth file: anyone who
       has one can sign in as you. Keep them out of synced folders.
-    - The Python packages in your virtual environment (ytmusicapi,
-      yt-dlp ...) run with your full access. Install them from PyPI by
-      their exact names and keep them updated.
+    - The Python packages in the tool's private environment (ytmusicapi,
+      yt-dlp ...) run with your full access. The package launcher checks
+      and updates them; use `launcher check-updates` instead of changing
+      this private environment by hand.
     - Google sees every request. With --auth or browser cookies the
       activity is tied to your account, and using account cookies in
       an unofficial client can put that account at risk. A second
@@ -988,8 +1018,12 @@ TROUBLESHOOTING
                                (3 tries) before failing, with a diagnostic
                                block printed to stderr.
 "Budget ... call not made"     see `help tracker`.
-"yt-dlp ... older than"        pip install -U yt-dlp
-"retag failed"                 is ffmpeg installed?  (sudo apt install ffmpeg)
+"yt-dlp ... older than"        run `{prog} launcher check-updates`, then
+                               quit the player with `{prog} skip --quit`
+                               and try again.
+"retag failed"                 run `{prog} launcher status`; if the
+                               bundled ffmpeg is missing or damaged, use
+                               `{prog} launcher repair`.
 No results for a search        try a shorter query; suggestions are printed.
 Stuck/orphaned mpv             `{prog} skip --quit`; stale ones are reaped
                                automatically on the next command.
@@ -1072,7 +1106,7 @@ Which path did it take?        rerun with YTMUSIC_TRACE=1: each [trace] line
 
 FINDING THE CODE BEHIND A MESSAGE
     Search the program for a few words of the message:
-        grep -n "not playing audio" {prog_file}
+        rg -n "not playing audio" {prog_file}
     The top of the file also has a MESSAGE INDEX and a table WHERE THE
     TOOL KEEPS FILES (library, queue, cookies, mpv's private folder).
 
@@ -1093,7 +1127,8 @@ WHERE THINGS ARE STORED
 def _help_text(topic: Optional[str] = None) -> str:
     """The text of one help topic (default: overview), ready to show.
 
-    "{prog}" in the text becomes how you run the program ("python 14.3.2.py")
+    "{prog}" in the text becomes the command name supplied by the launcher,
+    or "python 14.4.0.py" when a developer runs the source directly.
     and "{prog_file}" just the file name. The overview ends with the list
     of topics. Called by: _print_help(), services.help_text() (the window).
     """
