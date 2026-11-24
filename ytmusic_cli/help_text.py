@@ -550,7 +550,7 @@ download - save music to disk with yt-dlp, tagged from ytmusicapi metadata
     TARGET is a search phrase, an ID, or a URL. Files are saved as
     <library>/<Artist>/<Album>/<title> [<id>].<ext>.
 
-FORMAT, QUALITY AND SAMPLE RATE (14.3.2; more choices in 14.3.3)
+FORMAT, QUALITY AND SAMPLE RATE (14.3.2; more choices in 14.4.1)
     --format picks the file type; --quality how it is encoded:
         m4a      64k 96k 128k* 160k 192k 256k, or auto
         mp3      64k 96k 128k 160k 192k* 256k 320k, or auto
