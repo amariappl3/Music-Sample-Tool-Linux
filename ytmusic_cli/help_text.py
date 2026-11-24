@@ -312,7 +312,7 @@ WINDOW
 DOWNLOAD
     {prog} download TARGET [--kind song|album|playlist] [--index N]
                [--format m4a|mp3|opus|flac|wav|best] [--quality Q]
-               [--sample-rate auto|44.1k|48k]
+               [--sample-rate R] [--channels auto|stereo|mono]
                [--parallel N] [--video]
                [--limit N] [--skip-existing | --no-skip-existing] [--yes]
                [--wait] [-q | --quiet] [--cookies SOURCE]
@@ -322,8 +322,8 @@ DOWNLOAD
                                  questions and the latest reports
     {prog} download --stop       end the background downloader
     {prog} download --default-format FORMAT [--default-quality Q]
-               [--default-sample-rate R]
-                                 the format (and its quality) every later
+               [--default-sample-rate R] [--default-channels CH]
+                                 the format (and its settings) every later
                                  download uses
 
 NOTES (your own notes on songs, albums, playlists and artists)
@@ -371,11 +371,15 @@ WHAT THE OPTIONS MEAN
                       format, else a balance of sound and size (m4a 128k,
                       mp3 192k, opus 96k, flac/wav 16bit). Higher is bigger,
                       never better than YouTube's audio; lower saves space.
-    --sample-rate R   (download) auto (as YouTube sends it, 48 kHz),
-                      44.1k (CD's, for older players) or 48k. Opus: auto.
+    --sample-rate R   (download) auto (as YouTube sends it, 48 kHz), 48k,
+                      44.1k (CD's, for older players), or lower for smaller
+                      files: 32k, 22.05k (speech), 16k (phone). Opus: auto.
+    --channels CH     (download) auto (as YouTube sends it, stereo),
+                      stereo, or mono (one channel: smaller).
     --default-quality Q (download) save Q for the format in use (--format,
                       or your default); alone it only saves it.
     --default-sample-rate R (download) the same, for the sample rate.
+    --default-channels CH (download) the same, for the channels.
     --limit N         how many results to fetch, or playlist tracks to take.
     --use-last        reuse the results of your last `search`.
     --from-cache      same, and --index must refer to that saved list.
@@ -550,7 +554,7 @@ download - save music to disk with yt-dlp, tagged from ytmusicapi metadata
     TARGET is a search phrase, an ID, or a URL. Files are saved as
     <library>/<Artist>/<Album>/<title> [<id>].<ext>.
 
-FORMAT, QUALITY AND SAMPLE RATE (14.3.2; more choices in 14.4.1)
+FORMAT, QUALITY, SAMPLE RATE AND CHANNELS (14.3.2; more in 14.4.1, 14.4.2)
     --format picks the file type; --quality how it is encoded:
         m4a      64k 96k 128k* 160k 192k 256k, or auto
         mp3      64k 96k 128k 160k 192k* 256k 320k, or auto
@@ -562,12 +566,17 @@ FORMAT, QUALITY AND SAMPLE RATE (14.3.2; more choices in 14.4.1)
     YouTube's own stream where it already is the format (m4a, opus). A
     bitrate is always applied: when YouTube's stream is already AAC or
     Opus, the tool re-encodes it itself. --sample-rate: auto (as YouTube
-    sends it, 48 kHz), 44.1k or 48k; opus is always 48 kHz.
-    Each format keeps its own saved quality and sample rate
-    (--default-quality, --default-sample-rate, or Make default on the
-    window's Downloads page). YouTube's audio is about 128-160 kbps,
-    compressed: a higher setting gives a bigger file, never more detail;
-    a lower one saves space and loses a little.
+    sends it, 48 kHz), 48k, 44.1k, 32k, 22.05k or 16k; opus is always
+    48 kHz. --channels: auto (as sent, stereo), stereo or mono.
+    Low settings are for small files on purpose: 22.05k or 16k with mono
+    suits speech (talks, audiobooks); music loses its highs. Below 32k,
+    mp3 can go up to 160k; m4a up to 6 x the rate per channel (16k mono:
+    96k). A higher bitrate there is refused, not quietly lowered.
+    Each format keeps its own saved quality, sample rate and channels
+    (--default-quality, --default-sample-rate, --default-channels, or Make
+    default on the window's Downloads page). YouTube's audio is about
+    128-160 kbps, compressed: a higher setting gives a bigger file, never
+    more detail; a lower one saves space and loses a little.
 
 BACKGROUND DOWNLOADS
     `download` hands its tracks to a small background downloader (it is
