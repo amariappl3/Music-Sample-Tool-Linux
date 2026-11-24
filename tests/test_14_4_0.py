@@ -117,7 +117,6 @@ try:
 
     print("2. imported cookie profiles are encrypted before storage")
     import base64
-    from types import SimpleNamespace
     marker = b"COOKIE_SECRET_MARKER"
     plain = b"# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t2000000000\tSID\t" + marker + b"\n"
     original_gpg, original_new = keyring_logins._gpg, keyring_logins._ask_new_password

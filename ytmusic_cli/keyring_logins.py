@@ -460,7 +460,13 @@ def _gpg_base(home: Path) -> list[str]:
     --batch/--no-tty  never stop to ask on the terminal
     Called by: _gpg(), _gpg_cached_decrypt(), _saved_login_salt().
     """
-    return [_resolve_tool("gpg", ("/usr/bin/gpg",)), "--homedir", str(home),
+    try:
+        gpg = _resolve_tool("gpg", ("/usr/bin/gpg",))
+    except YTMusicWrapperError:
+        # 14.4.1: the launcher only warns when GPG is missing; the features that need it say how to get it.
+        raise YTMusicWrapperError("Saved logins and saved cookie profiles are encrypted with GPG (GNU "
+                                  "Privacy Guard), which was not found. To use them, run: sudo apt update && sudo apt install gnupg") from None
+    return [gpg, "--homedir", str(home),
             "--batch", "--quiet", "--no-tty", "--no-options"]
 
 

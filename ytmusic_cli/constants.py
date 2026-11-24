@@ -207,7 +207,9 @@ def _others_can_write(st: os.stat_result) -> bool:
     is private to the current user: no other member, and no other account
     has it as its primary group. (Ubuntu gives each user such a group and
     creates files group-writable, so a plain 0o020 test would refuse a
-    normal setup.)
+    normal setup.) root is not counted as another member: it can change
+    anything anyway (a Mac's admin group lists root and you, and Homebrew's
+    folders are group-writable by it).
 
     Called by: _load_tracker(), _untrusted_config().
     """
@@ -219,9 +221,9 @@ def _others_can_write(st: os.stat_result) -> bool:
         import grp
         import pwd
         me = pwd.getpwuid(os.getuid())
-        if any(member != me.pw_name for member in grp.getgrgid(st.st_gid).gr_mem):
+        if any(member not in (me.pw_name, "root") for member in grp.getgrgid(st.st_gid).gr_mem):
             return True
-        return any(acct.pw_gid == st.st_gid and acct.pw_uid != me.pw_uid
+        return any(acct.pw_gid == st.st_gid and acct.pw_uid not in (me.pw_uid, 0)
                    for acct in pwd.getpwall())
     except (ImportError, KeyError, OSError):
         return True
