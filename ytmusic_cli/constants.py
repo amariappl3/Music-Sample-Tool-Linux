@@ -154,6 +154,10 @@ def _yt_dlp_installed() -> bool:
     return True
 
 
+# Why the acoustid library could not be imported, if it could not (tagging.py says it once).
+_ACOUSTID_IMPORT_ERROR: list[str] = []
+
+
 @functools.lru_cache(maxsize=1)
 def _acoustid() -> Any:
     """The optional acoustid module (fingerprint checks), imported on first use; None if missing.
@@ -164,7 +168,8 @@ def _acoustid() -> Any:
     _check_libraries_for("acoustid")
     try:
         import acoustid
-    except ImportError:
+    except ImportError as exc:
+        _ACOUSTID_IMPORT_ERROR.append(f"{type(exc).__name__}: {exc}")
         return None
     return acoustid
 
