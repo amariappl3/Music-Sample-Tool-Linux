@@ -57,7 +57,7 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            caches modules, not the file you start). Measured here: 85-95 ms
            per start instead of 140-160 ms, before counting those imports.
 
-## CHANGES IN 14.4.4 (over 14.4.3) — AcoustID notes and lock, refused-answer reason in playback
+## CHANGES IN 14.4.4 (over 14.4.3) — background warnings kept for 48 hours; AcoustID notes and lock; refusal reason in playback; review round 5 checks
 
     Fixes and checks, no new commands. The name 14.4.4 is the next release after 14.4.3 (see VERSIONING.md).
 - CHG  The AcoustID tag check says why it cannot run before a download starts (a key that is not valid,
@@ -69,7 +69,6 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
        (only for a refusal in the last 120 seconds), with its own hint: a safety refusal, not a timing
        or network problem.
 
-## CHANGES AFTER 14.4.4 (not yet given a version number) — background warnings are kept, for 48 hours
 
     Background jobs used to throw away their warnings (the daemon's output
     went to /dev/null), so "Chromaprint not found" or an AcoustID error never
@@ -92,6 +91,15 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
     - SEC  A log that cannot be written says why in the report, never silently.
     - NOTE A cleanup that cannot delete a file is traced (YTMUSIC_TRACE=1) only.
            It is tried again at the next cleanup.
+- CHG  A failed playback says why on its status line, in the terminal and the window: a yt-dlp
+       safety refusal first, then yt-dlp's answer, then mpv's error text. It is never left empty.
+- CHG  Sign-out from the menu: a saved login that could not be deleted keeps its default, is named
+       as NOT ALL DELETED, and the menu goes on to sign-in instead of stopping.
+- CHG  An mpv that does not answer `mpv --version` within 3 seconds gets its own warning (not the
+       "could not read" text), and that result is not kept for the rest of the run.
+- CHG  YTMUSIC_TRACE=1 prints the yt-dlp launcher's trace lines as they happen (before, only after a
+       failure).
+- CHG  The network speed checks report a dropped connection as a named FAIL and go on to the summary.
 
 ## CHANGES IN 14.4.3 (over 14.4.2) — review fixes: no silent errors, safer cleanup and sign-out, the mpv CVE guard, leaner comments
 
