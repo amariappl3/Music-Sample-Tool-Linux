@@ -27,11 +27,13 @@ _LIBRARY_GROUPS: dict[str, tuple[str, ...]] = {
     "ytmusicapi": ("ytmusicapi", "requests", "urllib3", "certifi", "idna", "charset_normalizer"),
     "yt_dlp": ("yt_dlp", "yt_dlp_ejs", "requests", "urllib3", "certifi", "idna", "charset_normalizer",
                "websockets", "brotli", "mutagen", "Cryptodome"),
-    "acoustid": ("acoustid", "audioread"),
+    "acoustid": ("acoustid", "audioread", "aifc", "sunau", "chunk", "audioop",
+                 "requests", "urllib3", "certifi", "idna", "charset_normalizer"),
     "PySide6": ("PySide6", "shiboken6"),
 }
 
-_PIP_NAMES = {"PySide6": "PySide6-Essentials", "Cryptodome": "pycryptodomex"}
+_PIP_NAMES = {"PySide6": "PySide6-Essentials", "Cryptodome": "pycryptodomex", "aifc": "standard-aifc",
+              "sunau": "standard-sunau", "chunk": "standard-chunk", "audioop": "audioop-lts"}
 
 
 def _library_problem(root: Path) -> tuple[Path, str] | None:

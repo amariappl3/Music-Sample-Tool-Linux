@@ -10,5 +10,5 @@ yt-dlp[default]
 # The window (`python 14.4.3.py gui`). Essentials is the part of Qt it uses
 # (widgets), without the large add-ons. The command line works without it.
 PySide6-Essentials
-# Optional, for the AcoustID check of downloaded tracks (uncomment to lock it too):
-# pyacoustid
+# The AcoustID check of downloaded tracks (only used with an AcoustID key).
+pyacoustid
