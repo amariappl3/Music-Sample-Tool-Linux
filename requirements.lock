@@ -1,7 +1,7 @@
 # requirements.lock: exact versions and file hashes of every library this tool runs.
 # Written by tools/lock_dependencies.py from requirements.in. Do not edit by hand:
 # run that tool again after upgrading a library.
-# Made 2026-11-22 08:31 with Python 3.14.4 on Linux x86_64.
+# Made 2026-11-24 16:17 with Python 3.14.4 on Linux x86_64.
 # Install exactly this:  pip install --require-hashes -r requirements.lock
 
 brotli==1.2.1 \

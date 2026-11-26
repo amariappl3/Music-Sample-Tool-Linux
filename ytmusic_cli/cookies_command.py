@@ -1,10 +1,6 @@
 """ytmusic_cli/cookies_command.py: the `cookies` command (section 14b).
 
-One _cookies_* function per subcommand (status, import, use, choose,
-folder, remove, login, keep, user-browsers, logout, auth); _cmd_cookies()
-picks the right one. Every message goes through get_ui().say (14.0.1), so
-the window's Logins tab shows the same text as the terminal. The work itself is done by cookie_files.py,
-keyring_logins.py and signin.py.
+Overview: Beginner Guide, chapter "ytmusic_cli/cookies_command.py".
 """
 
 
@@ -37,7 +33,7 @@ from .signin import _clear_all_logins, _signin_flow, _user_browsers_allowed
 
 
 # ============================================================================
-# 14b. COOKIES COMMAND (added in 12.1.9)
+# 14b. COOKIES COMMAND
 # ============================================================================
 # `cookies` manages saved login files. Nothing here starts a download or mpv.
 
@@ -191,16 +187,16 @@ def _encrypt_old_profile(folder: Path, name: str) -> None:
         raise YTMusicWrapperError("it could not be read")
     from .keyring_logins import _open_cookie_profile, _seal_cookie_profile
     sealed = _seal_cookie_profile(data)
-    if _open_cookie_profile(sealed) != data:                 # proved: it opens to exactly the same text
+    if _open_cookie_profile(sealed) != data:
         raise YTMusicWrapperError("the encrypted copy did not open to the same cookies")
     _atomic_write_private(dest, sealed)
     _wipe_and_delete(plain)
 
 
 def _cookies_encrypt_old(args: argparse.Namespace) -> int:
-    """`cookies encrypt-old`: encrypt every older plain NAME.txt profile with your password (14.4.1).
+    """`cookies encrypt-old`: encrypt every older plain NAME.txt profile with your password.
 
-    14.4.0 encrypts saved profiles and stopped using the plain ones. This
+    encrypts saved profiles and stopped using the plain ones. This
     keeps your old profiles: each is checked, encrypted, proved to open to
     the same cookies, and only then is the plain copy overwritten and
     deleted. Profiles that fail are named and left as they were.

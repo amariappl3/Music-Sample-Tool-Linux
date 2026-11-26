@@ -16,4 +16,4 @@ stereo, mono) for smaller files on purpose; settings an encoder cannot really
 give together are refused with the limit named. `14.4.1` added more quality
 and sample-rate choices, the notes pop-out and outside editor, archival note
 copies, note bundles, `cookies encrypt-old`, and fixes found reviewing
-`14.4.0`. `ytmusic_cli/__init__.py` has the full change log.
+`14.4.0`. `CHANGELOG.md` (next to `14.4.2.py`) has the full change log.
