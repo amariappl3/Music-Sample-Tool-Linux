@@ -68,6 +68,9 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
 - CHG  A yt-dlp answer refused by the CVE-2026-123095 guard is named in the playback failure message
        (only for a refusal in the last 120 seconds), with its own hint: a safety refusal, not a timing
        or network problem.
+- CHG  A locked keyring is no longer taken for a missing saved login. Opening a saved login says the
+       keyring is locked; deleting one says it is still listed. The keyring's own Locked flag (read
+       with gdbus) decides. If that flag cannot be read, the tool stops and says so; nothing is deleted.
 
 
     Background jobs used to throw away their warnings (the daemon's output

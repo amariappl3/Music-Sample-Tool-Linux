@@ -23,20 +23,20 @@ parts (5a to 5d), so it can take any value from 0 to 1.
 | 2 | Background downloads discard their warnings | 1 | Done in round 7. |
 | 3 | Beginner guide incomplete | 0 | Open. Needs chapters for `job_notes.py` and the Show logs window. |
 | 4 | Broad exception handlers | 0 | Open. Audit not started. |
-| 5 | Keyring, Mac, mpv, CVE refusal, stress items | 0.7 | See the breakdown below. |
+| 5 | Keyring, Mac, mpv, CVE refusal, stress items | 0.8 | See the breakdown below. |
 | 6 | Waits with no time limit (download workers) | 0 | Open. |
 | 7 | Complex, oversized functions | 0 | Open. |
 | 8 | Duplicated logic and drift (Linux and Mac copies) | 0 | Open. |
 | 9 | Two numbers from the Ubuntu run | 0 | Open. Needs the output of that run. |
 | 10 | Minor readability | 0 | Open. |
 
-Total: 1.7 of 10 (after round 7: 1.0; after round 8: 1.7).
+Total: 1.8 of 10 (after round 7: 1.0; after round 8: 1.7; after round 9: 1.8, with 5a fixed in the code and waiting for the Ubuntu run).
 
 ### Item 5 breakdown
 
 | Part | Score | Status |
 |------|-------|--------|
-| 5a. Keyring delete (Ubuntu) | 0 | Probe written. The fix waits for your probe report. |
+| 5a. Keyring delete and lookup (Ubuntu) | 0.5 | Probe run on Ubuntu: a locked keyring answers exit 1 with no text, the same as a missing login. The keyring's Locked flag (read with gdbus) tells them apart, and it was confirmed on that machine. Round 9 makes a locked keyring stop with a clear message, and an unreadable Locked flag stops loudly too. Scored 0.5 until the round 9 checks pass on Ubuntu. |
 | 5b. Mac Keychain timeout, recheck, retry | 1 | Done. Limits: 100 s timeout, 5 s wait, 15 s recheck, 3 tries (6 minutes worst case). Not run on macOS. |
 | 5c. Playback status line shows the reason | 1 | Done, in the terminal and both windows. |
 | 5d. Smaller fixes (5 of 6 parts done) | 0.8 | Done: login defaults kept, sign-out continues, mpv check not cached, trace lines, speed test. Open: the silent fallback in `_gpg_cached_decrypt()`. |

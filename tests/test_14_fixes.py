@@ -505,6 +505,19 @@ def fake_secret_tool(arguments, data=b""):
 keyring_logins._secret_tool = fake_secret_tool
 keyring_logins._forget_kept_passwords = lambda: None
 signin._forget_kept_passwords = lambda: None
+# The keyring's Locked flag: False (unlocked) unless a check sets it. An exception value means it cannot be read.
+LOCKED: dict[str, object] = {"answer": False}
+
+
+def fake_keyring_locked():
+    """Answer like the Locked flag would: True/False, or raise the error LOCKED holds."""
+    answer = LOCKED["answer"]
+    if isinstance(answer, Exception):
+        raise answer
+    return answer
+
+
+keyring_logins._keyring_locked = fake_keyring_locked
 
 
 def listed(*names):
@@ -543,6 +556,61 @@ ANSWERS["alpha"] = {"clear": (1, b"", b""), "lookup": (1, b"", b"Cannot autolaun
 res = delete("alpha")
 check("delete: when the keyring cannot even be asked, it is not taken for success",
       "could not be removed" in res and still_listed() == ["alpha"], res)
+
+# Round 9 (review item 5a): a locked keyring also answers exit 1 with no text, like a missing login.
+# Only the keyring's Locked flag tells them apart, so the locked answer must stop, never read as "gone".
+listed("alpha")
+ANSWERS["alpha"] = {"clear": (1, b"", b""), "lookup": (1, b"", b"")}
+LOCKED["answer"] = True
+res = delete("alpha")
+check("delete: a LOCKED keyring that exit-1s with no text is not taken for removed; the login stays listed",
+      "could not be removed" in res and still_listed() == ["alpha"], res)
+LOCKED["answer"] = keyring_logins.YTMusicWrapperError("Cannot tell whether the keyring is locked (test).")
+res = delete("alpha")
+check("delete: when the Locked flag cannot be read, the error is raised loudly and the login stays listed",
+      "Cannot tell whether the keyring is locked" in res and still_listed() == ["alpha"], res)
+LOCKED["answer"] = False
+check("delete: the same exit 1 with the keyring UNLOCKED is still a genuine 'already gone'",
+      delete("alpha") == "ok" and still_listed() == [])
+
+listed("alpha")
+ANSWERS["alpha"] = {"lookup": (1, b"", b"")}
+LOCKED["answer"] = True
+try:
+    keyring_logins._unlock_keyring_login("alpha")
+    res = "opened"
+except Err as exc:
+    res = str(exc)
+check("open a saved login: a LOCKED keyring is named as locked (before: 'no saved login, or it is locked')",
+      "keyring is locked" in res and "has no saved login" not in res, res)
+LOCKED["answer"] = keyring_logins.YTMusicWrapperError("Cannot tell whether the keyring is locked (test).")
+try:
+    keyring_logins._unlock_keyring_login("alpha")
+    res = "opened"
+except Err as exc:
+    res = str(exc)
+check("open a saved login: an unreadable lock state stops loudly", "Cannot tell whether the keyring is locked" in res, res)
+LOCKED["answer"] = False
+try:
+    keyring_logins._unlock_keyring_login("alpha")
+    res = "opened"
+except Err as exc:
+    res = str(exc)
+check("open a saved login: an UNLOCKED keyring with no such login says so",
+      "has no saved login 'alpha'" in res, res)
+
+# The Locked-flag answer parser (gdbus output), tested without D-Bus.
+parse = keyring_logins._parse_locked_answer
+parsed = {}
+for label, args in [("true", (0, "(<true>,)\n")), ("false", (0, "(<false>,)")),
+                    ("gdbus exit 1", (1, "")), ("garbage", (0, "(<'x'>,)")), ("empty", (0, ""))]:
+    try:
+        parsed[label] = parse(*args)
+    except Err:
+        parsed[label] = "raised"
+check("locked flag parse: '(<true>,)' is locked, '(<false>,)' unlocked, anything else raises",
+      parsed == {"true": True, "false": False, "gdbus exit 1": "raised", "garbage": "raised", "empty": "raised"},
+      parsed)
 
 # Sign out of everything with one stuck login: the rest is still deleted, and the stuck one is named.
 listed("alpha", "beta")

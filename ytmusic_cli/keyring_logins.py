@@ -620,6 +620,54 @@ def _secret_tool(arguments: list[str], data: bytes = b"") -> subprocess.Complete
         raise YTMusicWrapperError(f"secret-tool could not run: {_clamp_text(str(exc), 200)}") from None
 
 
+_SECRET_SERVICE_NAME = "org.freedesktop.secrets"
+_LOGIN_COLLECTION_PATH = "/org/freedesktop/secrets/collection/login"
+
+
+def _keyring_locked() -> bool:
+    """True if the login keyring is locked, False if it is unlocked. Stops with an error if unreadable.
+
+    secret-tool exits 1 both when a login is missing and when the keyring is
+    locked, and says nothing either way. The keyring itself reports the
+    difference: its Locked flag, read over D-Bus with gdbus. That flag is
+    asked after every such exit 1. Any answer other than a clear true or
+    false is an error, never a guess.
+    Called by: _unlock_keyring_login(), _keyring_still_holds().
+    """
+    try:
+        tool = _resolve_tool("gdbus", ("/usr/bin/gdbus",))
+    except YTMusicWrapperError:
+        raise YTMusicWrapperError(
+            "Cannot tell whether the keyring is locked: gdbus is not installed "
+            "(sudo apt install libglib2.0-bin). Nothing was changed.") from None
+    try:
+        done = subprocess.run(
+            [tool, "call", "--session", "--dest", _SECRET_SERVICE_NAME,
+             "--object-path", _LOGIN_COLLECTION_PATH,
+             "--method", "org.freedesktop.DBus.Properties.Get",
+             "org.freedesktop.Secret.Collection", "Locked"],
+            capture_output=True, timeout=10, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise YTMusicWrapperError(
+            f"Cannot tell whether the keyring is locked (gdbus could not run: "
+            f"{_clamp_text(str(exc), 160)}). Nothing was changed.") from None
+    return _parse_locked_answer(done.returncode, done.stdout.decode("utf-8", "replace"))
+
+
+def _parse_locked_answer(returncode: int, text: str) -> bool:
+    """Read gdbus's answer about the Locked flag: True, False, or YTMusicWrapperError.
+
+    Kept apart from _keyring_locked() so it can be tested without D-Bus.
+    Called by: _keyring_locked().
+    """
+    answer = text.strip()
+    if returncode == 0 and answer == "(<true>,)":
+        return True
+    if returncode == 0 and answer == "(<false>,)":
+        return False
+    detail = _clamp_text(answer or f"gdbus exit {returncode}", 160)
+    raise YTMusicWrapperError(
+        f"Cannot tell whether the keyring is locked (its answer: {detail}). Nothing was changed.")
 
 
 def _save_keyring_login(data: bytes) -> str:
@@ -687,10 +735,13 @@ def _unlock_keyring_login(name: str) -> Path:
         raise YTMusicWrapperError(f"No saved login named '{name}'. See `{PROG} cookies status`.")
     _remove_old_kept_files()
     found = _secret_tool(["lookup", "application", _KEYRING_APP, "login", name])
+    if found.returncode != 0 and _keyring_locked():
+        raise YTMusicWrapperError(
+            f"The keyring is locked, so the saved login '{name}' cannot be read. "
+            "Unlock the keyring and try again.")
     if found.returncode != 0 or not found.stdout.strip():
         raise YTMusicWrapperError(
-            f"The keyring has no saved login '{name}' (or it is locked). Sign in again "
-            f"with: {PROG} cookies login")
+            f"The keyring has no saved login '{name}'. Sign in again with: {PROG} cookies login")
     salt = None
     if _keep_saved_login_enabled():
         salt = _saved_login_salt(found.stdout)
@@ -719,17 +770,21 @@ def _unlock_keyring_login(name: str) -> Path:
 
 
 def _keyring_still_holds(name: str) -> bool:
-    """After a failed `secret-tool clear`: True unless the keyring clearly no longer has the login.
+    """After a failed `secret-tool clear`: True unless the unlocked keyring clearly no longer has the login.
 
-    "Clearly gone" is a lookup that finds nothing and reports no error.
-    Anything else (found, or an error such as a locked keyring) counts as
-    still there, so a failure is never taken for success.
+    "Clearly gone" is a lookup that finds nothing, reports no error, and
+    is answered by an unlocked keyring. A locked keyring means still there:
+    it cannot confirm the login is gone. Error text from the lookup also
+    means still there. If the lock state cannot be read, _keyring_locked()
+    raises, so a failure is never taken for success.
     Called by: _delete_keyring_login().
     """
     found = _secret_tool(["lookup", "application", _KEYRING_APP, "login", name])
     if found.returncode == 0:
         return bool(found.stdout.strip())
-    return bool(found.stderr.strip())
+    if found.stderr.strip():
+        return True
+    return _keyring_locked()
 
 
 def _delete_keyring_login(name: str) -> None:
@@ -738,19 +793,19 @@ def _delete_keyring_login(name: str) -> None:
     If the keyring does not delete it (locked, the unlock window was closed,
     no keyring service), YTMusicWrapperError is raised and the login stays
     listed, so the list never claims a login is gone while the keyring still
-    holds it. Before, that failure was ignored. Kept passwords are forgotten
-    either way.
+    holds it. Kept passwords are forgotten first, whatever happens next.
+    If the lock state cannot be read, that error is raised instead, and the
+    login stays listed.
     Called by: _cookies_logout(), _clear_all_logins().
     """
+    _forget_kept_passwords()
     cleared = _secret_tool(["clear", "application", _KEYRING_APP, "login", name])
     if cleared.returncode != 0 and _keyring_still_holds(name):
-        _forget_kept_passwords()
         detail = _clamp_text(cleared.stderr.decode("utf-8", "replace").strip(), 160)
         raise YTMusicWrapperError(
             f"The saved login '{name}' could not be removed from the keyring "
             f"({detail or f'secret-tool exit {cleared.returncode}'}). It is still listed; "
             "unlock the keyring and try again.")
-    _forget_kept_passwords()
     cfg = _load_cookie_config()
     cfg["keyring_logins"] = [n for n in _keyring_names(cfg) if n != name]
     cfg["defaults"] = {context: value for context, value in _cookie_defaults(cfg).items()
