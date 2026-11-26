@@ -63,4 +63,4 @@ MODULE MAP (14.4.4)   (the window, ytmusic_gui, has its own map in its __init__.
 Overview: Beginner Guide, chapter "ytmusic_cli/__init__.py".
 """
 
-__version__ = "14.4.4"
+__version__ = "14.4.4_Linux"
