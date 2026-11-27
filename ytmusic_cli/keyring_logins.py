@@ -226,7 +226,7 @@ def _delete_unlocked_copy(text: str) -> None:
 def _hand_over_unlocked(text: Optional[str]) -> None:
     """The background downloader now owns this opened-login file: do not delete it at exit.
 
-    Called by: _queue_download(), _ask_waiting_questions().
+    Called by: commands_download._send_download(), commands_download._send_answer().
     """
     for path in list(_UNLOCKED_COPIES):
         if str(path) == text:
@@ -382,7 +382,8 @@ def _seal_cookie_profile(data: bytes) -> bytes:
 def _open_cookie_profile(sealed: bytes) -> bytes:
     """Decrypt a saved profile after checking its GPG envelope and Netscape contents.
 
-    Called by: _private_cookie_copy() (cookie_files).
+    Called by: cookie_files._checked_cookie_file(), cookie_files._cookie_file_bytes(),
+    cookies_command._encrypt_old_profile().
     """
     if not sealed.startswith(b"-----BEGIN PGP MESSAGE-----"):
         raise YTMusicWrapperError("The saved profile is not in the encrypted format; re-import it.")
@@ -730,7 +731,8 @@ def _keep_saved_login_enabled() -> bool:
     """True if `cookies keep on` is set. Off by default: the password is asked every time.
 
     Only the exact JSON value true counts, so a damaged setting stays off.
-    Called by: _unlock_keyring_login(), _cookies_keep(), _cookies_status().
+    Called by: _unlock_keyring_login(), cookies_command._cookies_status_lines(),
+    cookies_command._cookies_keep(), services.login_settings().
     """
     return _load_cookie_config().get("keep_saved_login") is True
 

@@ -124,7 +124,7 @@ def _in_our_mpv_area(sock_path: Path) -> bool:
 
     That is where open_persistent makes mpv's private folders. Says nothing
     about who owns the folder; callers check that too.
-    Called by: _remove_socket_dir(), _reap_orphan_mpv().
+    Called by: _remove_socket_dir(), _socket_folder_is_ours().
     """
     parent = Path(sock_path).parent
     if not parent.name.startswith("ytm-"):

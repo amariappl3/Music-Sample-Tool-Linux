@@ -1,9 +1,9 @@
 """
-14.4.7 — YouTube Music CLI, split into modules. Hardened input, keep-alive
+14.4.8 — YouTube Music CLI, split into modules. Hardened input, keep-alive
 default, queue=mpv invariant enforced on every queue command, downloads run
 in the background on their own threads.
 
-MODULE MAP (14.4.7)   (the window, ytmusic_gui, has its own map in its __init__.py)
+MODULE MAP (14.4.8)   (the window, ytmusic_gui, has its own map in its __init__.py)
     Each module holds one related job. Lower modules never import higher
     ones (one exception, marked where it happens). cli.py loads the modules
     of a command only when that command runs.
@@ -20,6 +20,8 @@ MODULE MAP (14.4.7)   (the window, ytmusic_gui, has its own map in its __init__.
     ui.py             -          how messages and questions reach the user:
                                  the terminal, or the window (ytmusic_gui)
     mpv_cleanup.py    5e         stopping lost mpv players (every command)
+    refusal_log.py    -          refused yt-dlp answers: the per-track record, the saved
+                                 log, and the sentence `queue list` shows
     cookie_files.py   5c         saved cookie files, cookies.json, the
                                  private copies given to yt-dlp and mpv
     keyring_logins.py 5c-2       logins saved in the keyring, passwords,
@@ -28,14 +30,14 @@ MODULE MAP (14.4.7)   (the window, ytmusic_gui, has its own map in its __init__.
                                  which login a command uses
     cookies_command.py 14b       the `cookies` command
     notes.py          -          your notes on songs, albums, playlists and
-                                 artists (notes.json; 14.3.2)
-    commands_notes.py -          the `note` command (14.3.2)
+                                 artists (notes.json)
+    commands_notes.py -          the `note` command
     note_copies.py    -          archival copies of song notes beside the
-                                 music (.note.txt, comment tag; 14.4.1)
+                                 music (.note.txt, comment tag)
     notes_bundle.py   -          note bundles: export/import a .zip of notes
-                                 and their tracks, read as untrusted (14.4.1)
+                                 and their tracks, read as untrusted
     note_editors.py   -          opening a note in a text editor you choose
-                                 (a fixed list of system programs; 14.4.1)
+                                 (a fixed list of system programs)
     tagging.py        7          AcoustID check, the tag and "already
                                  downloaded" questions, re-tagging
     login_errors.py   8          which errors a login can fix, the loud
@@ -68,4 +70,4 @@ MODULE MAP (14.4.7)   (the window, ytmusic_gui, has its own map in its __init__.
 Overview: Beginner Guide, chapter "ytmusic_cli/__init__.py".
 """
 
-__version__ = "14.4.7_Linux"
+__version__ = "14.4.8_Linux"
