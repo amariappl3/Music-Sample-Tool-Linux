@@ -164,6 +164,74 @@ def _remove_socket_dir(sock_path: Path) -> None:
     shutil.rmtree(parent, ignore_errors=True)
 
 
+def _reachable_live_socket() -> Optional[Path]:
+    """The remembered live session's socket, if something answers on it; else None.
+
+    Called by: _reap_orphan_mpv().
+    """
+    live_socket = _read_last_socket()
+    if live_socket is None:
+        return None
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(0.3)
+            s.connect(str(live_socket))
+    except OSError:
+        return None
+    return live_socket
+
+
+def _orphan_mpv_candidate(entry: Path, tag_prefix: bytes) -> Optional[tuple[int, bytes]]:
+    """(pid, command line) of a process that may be one of our stray mpv players, else None.
+
+    Checks, in order: a process folder of yours that can be read; carries our
+    environment tag; a "fg-<pid>" tag only while that owner is gone; not this
+    program; and the program itself is named exactly mpv (the second word
+    covers mpv started through a wrapper script, "/bin/sh /usr/local/bin/mpv ...").
+    Age and socket checks are the caller's.
+    Called by: _reap_orphan_mpv().
+    """
+    if not entry.name.isdigit():
+        return None
+    try:
+        if entry.stat().st_uid != os.getuid():
+            return None
+        env_bytes = (entry / "environ").read_bytes()
+        cmdline = (entry / "cmdline").read_bytes()
+    except (OSError, PermissionError):
+        return None
+    tag_value = next((v[len(tag_prefix):] for v in env_bytes.split(b"\x00")
+                      if v.startswith(tag_prefix)), None)
+    if tag_value is None:
+        return None
+    # Not the kept-alive tag, so it must be "fg-<owner pid>": leave it alone
+    # while that owner is still running.
+    if tag_value != b"1":
+        owner = tag_value[len(_MPV_TAG_FG_PREFIX):]
+        if not tag_value.startswith(_MPV_TAG_FG_PREFIX.encode()) or not owner.isdigit():
+            return None
+        if Path(f"/proc/{int(owner)}").exists():
+            return None
+    pid = int(entry.name)
+    if pid == os.getpid():
+        return None
+    head = cmdline.split(b"\x00")[:2]
+    if not any(os.path.basename(word) == b"mpv" for word in head):
+        return None
+    return pid, cmdline
+
+
+def _mpv_socket_argument(cmdline: bytes) -> Optional[Path]:
+    """The path after --input-ipc-server= in an mpv command line, or None.
+
+    Called by: _reap_orphan_mpv().
+    """
+    for part in [c for c in cmdline.split(b"\x00") if c]:
+        if part.startswith(b"--input-ipc-server="):
+            return Path(part.split(b"=", 1)[1].decode("utf-8", "replace"))
+    return None
+
+
 def _reap_orphan_mpv() -> None:
     """Stop mpv processes this tool started that nothing uses any more (Linux).
 
@@ -181,60 +249,20 @@ def _reap_orphan_mpv() -> None:
     proc_root = Path("/proc")
     if not proc_root.is_dir():
         return
-    live_socket = _read_last_socket()
-    live_ok = False
-    if live_socket is not None:
-        try:
-            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-                s.settimeout(0.3)
-                s.connect(str(live_socket))
-            live_ok = True
-        except OSError:
-            live_ok = False
+    live_socket = _reachable_live_socket()
     for entry in proc_root.iterdir():
-        if not entry.name.isdigit():
+        candidate = _orphan_mpv_candidate(entry, tag_prefix)
+        if candidate is None:
             continue
-        try:
-            if entry.stat().st_uid != os.getuid():
-                continue
-            env_bytes = (entry / "environ").read_bytes()
-            cmdline = (entry / "cmdline").read_bytes()
-        except (OSError, PermissionError):
-            continue
-        tag_value = next((v[len(tag_prefix):] for v in env_bytes.split(b"\x00")
-                          if v.startswith(tag_prefix)), None)
-        if tag_value is None:
-            continue
-        # Not the kept-alive tag, so it must be "fg-<owner pid>": leave it alone
-        # while that owner is still running.
-        if tag_value != b"1":
-            owner = tag_value[len(_MPV_TAG_FG_PREFIX):]
-            if not tag_value.startswith(_MPV_TAG_FG_PREFIX.encode()) or not owner.isdigit():
-                continue
-            if Path(f"/proc/{int(owner)}").exists():
-                continue
-        pid = int(entry.name)
-        if pid == os.getpid():
-            continue
-        # The program itself must be mpv: its name exactly, not a name that merely
-        # contains "mpv". The second word covers mpv started through a wrapper script
-        # ("/bin/sh /usr/local/bin/mpv ...").
-        head = cmdline.split(b"\x00")[:2]
-        if not any(os.path.basename(word) == b"mpv" for word in head):
-            continue
+        pid, cmdline = candidate
         start_ticks = _proc_start_ticks(pid)
         age = _proc_age_seconds(pid, start_ticks)
         if start_ticks is None or age is None or age < _ORPHAN_MIN_AGE:
             continue
-        sock_arg = None
-        for part in [c for c in cmdline.split(b"\x00") if c]:
-            if part.startswith(b"--input-ipc-server="):
-                sock_arg = part.split(b"=", 1)[1].decode("utf-8", "replace")
-                break
-        if sock_arg is None:
+        sock = _mpv_socket_argument(cmdline)
+        if sock is None:
             continue
-        sock = Path(sock_arg)
-        if live_ok and live_socket is not None and sock == live_socket:
+        if live_socket is not None and sock == live_socket:
             continue
         if not _socket_folder_is_ours(sock):
             _trace("_reap_orphan_mpv", "a tagged mpv whose folder is not one of ours; left alone")
