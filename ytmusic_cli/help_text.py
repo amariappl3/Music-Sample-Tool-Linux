@@ -1177,7 +1177,7 @@ def _help_text(topic: Optional[str] = None) -> str:
     """The text of one help topic (default: overview), ready to show.
 
     "{prog}" in the text becomes the command name supplied by the launcher,
-    or "python 14.4.5_Linux.py" when a developer runs the source directly.
+    or "python 14.4.6_Linux.py" when a developer runs the source directly.
     and "{prog_file}" just the file name. The overview ends with the list
     of topics. Called by: _print_help(), services.help_text() (the window).
     """
