@@ -8,6 +8,17 @@ one topic (for example `./ytmusic help playback`).
 In this guide `./ytmusic` is the launcher in the package folder. Commands that
 start with `python` run the program directly, without the launcher.
 
+## The short version
+
+If you just want it running (Ubuntu or Debian):
+
+1. Install the programs in step 1 (one `sudo apt install` line, plus a newer mpv if
+   your apt package is older than 0.42.0).
+2. In this folder: `python3 install.py`
+3. Run: `./ytmusic search "daft punk"` or `./ytmusic gui`
+
+The rest of this guide explains each step and what to do when something stops.
+
 The steps are numbered. Steps 1, 2, 4 and 5 are the same for both setup
 options. Step 3 is where the locked libraries are installed, and it has two
 options: a manual self setup (option 1) or the install script (option 2).
