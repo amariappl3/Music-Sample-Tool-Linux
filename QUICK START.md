@@ -1,123 +1,199 @@
 # YTMusic Tool (Linux): Quick Start
 
-This guide gets the tool running from its source folder and shows the
-commands you use most. The full beginner guide, with a tutorial for each
-part of the code, is in the Word/PDF guide. `python3 14.4.8_Linux.py help`
-prints the built-in help, and `python3 14.4.8_Linux.py help <topic>` prints
-one topic (for example `help playback`).
+This guide takes you from a fresh system to a working tool. The full beginner
+guide, with a tutorial for each part of the code, is the Word/PDF guide.
+`./ytmusic help` prints the built-in help, and `./ytmusic help <topic>` prints
+one topic (for example `./ytmusic help playback`).
 
-In this guide `{prog}` means the command you type. From the source folder
-it is `python 14.4.8_Linux.py` once the virtual environment is active, so
-`{prog} search "daft punk"` means `python 14.4.8_Linux.py search "daft punk"`.
+In this guide `./ytmusic` is the launcher in the package folder. Commands that
+start with `python` run the program directly, without the launcher.
 
-## 1. What you need
+The steps are numbered. Steps 1, 2, 4 and 5 are the same for both setup
+options. Step 3 is where the locked libraries are installed, and it has two
+options: a manual self setup (option 1) or the install script (option 2).
 
-- Python 3.14. The locked libraries were made with Python 3.14.4, and the
-  hash check in step 3 is written for that version.
-- mpv, for playback. Install it with your package manager, for example
-  `sudo apt install mpv`. The tool only runs mpv from trusted install
-  folders (`/usr/bin`, `/usr/local/bin`, `/snap/bin`).
-- Optional, for specific features:
-  - ffmpeg (`sudo apt install ffmpeg`): needed to re-tag downloaded files.
-  - fpcalc (`sudo apt install libchromaprint-tools`): AcoustID checks.
-  - gnupg (`sudo apt install gnupg`): encrypted saved logins.
-  - libsecret-tools (`sudo apt install libsecret-tools`): the system keyring.
+---
 
-No administrator password is needed to run the tool itself.
+## Step 1: Install the system programs
 
-## 2. Create the virtual environment
+Run this once (Debian or Ubuntu). It installs every program the tool uses,
+including the ones it only needs for optional features:
 
-Run these in the folder that holds `14.4.8_Linux.py`:
+    sudo apt install mpv ffmpeg libchromaprint-tools gnupg libsecret-tools libnotify-bin procps libxcb-cursor0 libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 libdbus-1-3
+
+What each one does:
+
+| Program or library | Needed for | Required? |
+|---|---|---|
+| mpv, version 0.42.0 or newer, with yt-dlp support | playing music (the tool stops without it) | **yes** |
+| ffmpeg | writing tags into downloaded files | optional, recommended |
+| libchromaprint-tools (fpcalc) | AcoustID checks of downloads (only when a key is set) | optional |
+| gnupg (gpg) | encrypted saved cookie profiles | optional, recommended |
+| libsecret-tools (secret-tool) | saved logins in the system keyring | optional, recommended |
+| libnotify-bin (notify-send) | a desktop notice when a download finishes | optional |
+| procps (pgrep) | finding stray players when the tool exits | optional, recommended |
+| firefox | taking cookies from a Firefox login (`./ytmusic help cookies`) | optional |
+| libxcb-cursor0, libegl1, libgl1, libxkbcommon0, libxkbcommon-x11-0, libdbus-1-3 | the window (`./ytmusic gui`) | needed for the window |
+
+Two things to check:
+
+- **mpv version.** Run `mpv --version` after installing. The first line must say
+  0.42.0 or newer, and the build needs yt-dlp support. The tool refuses older
+  versions (CVE-2026-123095 is fixed from 0.42.0). **Ubuntu 24.04 (noble) is too
+  old:** its apt package is mpv 0.37.0. Install mpv 0.42.0 or newer from a source
+  you trust, for example a newer Ubuntu release's package, and check it with
+  `mpv --version`. The install script checks this and stops with a `PROBLEM` line
+  until it is fixed.
+- **Python 3.14.** Check with `python3 --version`. The locked libraries were
+  built with Python 3.14, so a different version is refused. Ubuntu 24.04 does not
+  package Python 3.14. Install it with `uv` instead: `pip install uv`, then
+  `uv python install 3.14`. Its builds include the venv module. Python.org also
+  provides it.
+
+You can check all of this at any time with `python3 install.py --check` (step 3).
+
+---
+
+## Step 2: Get the package folder
+
+Keep the whole folder together. It includes `tests/` (the self-check, which
+travels with the package) and `tools/` (the lock-file tools).
+
+If you downloaded a zip, extracting it may remove the "run" permission from
+`ytmusic`. Either run `chmod +x ytmusic` in the folder, or run the launcher as
+`sh ytmusic ...`. The install script sets the permission for you.
+
+Do not run anything with `sudo` from this folder. The tool refuses to run as
+root.
+
+---
+
+## Step 3: Install the locked libraries
+
+The locked libraries are listed in `requirements.lock` with the exact version
+and file hash of each one. Installing from that file means pip refuses any file
+whose hash does not match, so a changed or swapped download is caught.
+
+Choose one option.
+
+### Option 1: Self setup (manual)
+
+Run these in a terminal, in the package folder:
 
     python3.14 -m venv .venv
     . .venv/bin/activate
     python -m pip install --upgrade pip
-
-`.venv` is a private folder of Python libraries for this tool. Activate it
-(`. .venv/bin/activate`) in every new terminal before you run the tool.
-
-## 3. Install the locked libraries
-
     pip install --require-hashes -r requirements.lock
+    python -m pip check
 
-`requirements.lock` lists the exact version and file hash of every library
-the tool uses. `--require-hashes` makes pip refuse any file that does not
-match its recorded hash, so a changed or swapped download is caught.
-Do not edit `requirements.lock` by hand.
+`.venv` is the tool's private environment: a folder of Python libraries used
+only by this tool. Activate it (`. .venv/bin/activate`) in every new terminal
+before you run `python 14.4.8_Linux.py ...` directly. The launcher does not
+need activation.
 
-## 4. First commands
+`pip check` should print `No broken requirements found.`
 
-With the environment active:
+### Option 2: Install script (recommended)
 
-    python 14.4.8_Linux.py search "daft punk around the world"
-    python 14.4.8_Linux.py play "daft punk around the world"
-    python 14.4.8_Linux.py queue add "daft punk one more time"
-    python 14.4.8_Linux.py queue play
-    python 14.4.8_Linux.py skip
-    python 14.4.8_Linux.py pause
-    python 14.4.8_Linux.py download "daft punk one more time" --format m4a
+    python3 install.py
 
-The window needs PySide6, which is in `requirements.lock`:
+Run it in the package folder, as your normal user. It does this, in order:
 
-    python 14.4.8_Linux.py gui
+1. refuses to run as root;
+2. checks the system programs and window libraries from step 1, and prints the
+   install command for anything missing (it never runs `sudo` itself);
+3. finds Python 3.14 (re-running itself with it if your `python3` is older);
+4. creates `.venv`, or reuses it if it was built with Python 3.14;
+5. upgrades pip inside `.venv`;
+6. installs `requirements.lock` with `--require-hashes`;
+7. checks that every installed library is at its locked version, and runs `pip check`;
+8. makes `ytmusic` runnable.
 
-## 5. Check that it works
+It is safe to run again. Options:
 
-Run the self-check from the source folder, with the environment active:
+    python3 install.py --check       report what is missing; change nothing
+    python3 install.py --force       delete .venv and build it again
+    python3 install.py --selfcheck   also run the self-check at the end
 
-    python tests/stress_14_4_8.py --quick --offline
+If it stops with a `MISSING` or `PROBLEM` line, fix that item (step 1) and run
+it again. If a run stops part way, running it again picks up from there.
 
-`--offline` replays saved YouTube answers, so it does not need a network.
-Add `--network` to also check YouTube's live sign-in wording. Add
-`--only C,D` to run just some sections, and `--log out.txt` to save the
-full report.
+---
 
-The self-check refuses to run as root, so run it as your normal user. A
-`FAIL` line means something is wrong. Report it with the line from the
-report.
+## Step 4: Check the install
 
-## 6. Updating
+From the package folder:
 
-- **yt-dlp** (the YouTube download engine) changes often. Upgrade it inside
-  the environment with `pip install -U yt-dlp`.
-- **Other libraries** are pinned. To change one, edit `requirements.in`,
-  then run `python tools/lock_dependencies.py` (online). It rewrites
-  `requirements.lock` with new versions and hashes. Then run the step 3
-  install again and the self-check.
+    ./ytmusic selfcheck
 
-## 7. Developer tools (optional)
+This runs the offline self-check (`tests/stress_14_4_8.py --quick --offline`).
+It replays saved YouTube answers, so it needs no network. Add `--only C,D` to
+run some sections, or `--log out.txt` to save the report.
 
-The developer tools (ruff, mypy, pip-audit) are kept in a separate lock so a
-normal install stays small. To make their lock:
+What to expect: every line `PASS`. Some lines are `SKIP`, which is normal:
+`H14` (pip-audit is a developer tool, see step 7), `H15` (needs `--network`), and
+`U3` (the window tests are skipped when PySide6 is not installed).
+
+A `FAIL` line means something is wrong. Report it with the line from the report.
+
+---
+
+## Step 5: First commands
+
+From the package folder:
+
+    ./ytmusic search "daft punk around the world"
+    ./ytmusic play "daft punk around the world"
+    ./ytmusic queue add "daft punk one more time"
+    ./ytmusic queue play
+    ./ytmusic skip
+    ./ytmusic pause
+    ./ytmusic download "daft punk one more time" --format m4a
+    ./ytmusic gui
+
+---
+
+## Updating
+
+- **Libraries are pinned** in `requirements.lock`, and yt-dlp is one of them. To update one,
+  edit `requirements.in` if you want a specific change, then run
+  `python tools/lock_dependencies.py` (online). It re-resolves the locked versions and
+  their hashes. Then run step 3 again and the self-check.
+  Do not upgrade a library by hand inside `.venv`: the self-check then reports the
+  mismatch (H13), by design.
+
+## Developer tools (optional)
+
+The developer tools (ruff, mypy, pip-audit) have their own lock, so a normal
+install stays small. To make their lock:
 
     python tools/lock_dev_tools.py OUTDIR
 
-This writes one file per platform (`dev-linux-x86_64.txt`,
-`dev-linux-aarch64.txt`, `dev-macos.txt`) into OUTDIR. Install one with:
+This writes `dev-linux-x86_64.txt`, `dev-linux-aarch64.txt` and `dev-macos.txt`
+into OUTDIR. Install one with:
 
-    pip install --require-hashes -r OUTDIR/dev-linux-x86_64.txt
+    .venv/bin/python -m pip install --require-hashes -r OUTDIR/dev-linux-x86_64.txt
 
-## 8. Where things are stored
+## Where things are stored
 
 - Your music library defaults to `~/Music/YTMusic`.
-- Caches of recent answers (`resolved-*.json`), mpv's helper settings and
-  refusal logs are kept in the tool's own folder, next to the code.
-- Saved cookie profiles and logins are kept in private folders that only
-  your account can read. Treat them like a password.
+- Caches of recent answers (`resolved-*.json`) and refusal logs are kept in the
+  tool's own folder, next to the code.
+- Saved cookie profiles and logins are kept in private folders that only your
+  account can read. Treat them like a password.
 
-## 9. Moving or removing the tool
+## Moving or removing the tool
 
-To move it, copy the whole folder (or use `git` if you cloned it) and
-create a new `.venv` in the new place (step 2 and step 3), because a virtual
-environment stores absolute paths. To remove it, delete the folder. The
-library folder (`~/Music/YTMusic`) is separate: the tool does not delete it,
-so delete it yourself only if you no longer want those files.
+To move it, copy the whole folder and run step 3 again in the new place,
+because `.venv` stores absolute paths. To remove it, delete the folder. The
+library folder (`~/Music/YTMusic`) is separate: the tool does not delete it.
 
-## 10. If something goes wrong
+## If something goes wrong
 
-- `help troubleshooting` lists the common messages and what each means.
-- A message that says a program was not found: install it (section 1).
-- A message about the mpv folder or a library being changeable by another
-  account: fix the folder's permissions, then start again. The tool refuses
-  to run code another account could change, by design.
-- Playback that stays silent: `help playback` explains the mpv checks.
+- `./ytmusic help troubleshooting` lists common messages and what each means.
+- A `MISSING` or `PROBLEM` line from the install script: fix that item in step 1.
+- `.venv` missing when you run `./ytmusic`: run step 3.
+- A message about a folder or library that another account could change: fix the
+  folder's permissions, then start again. The tool refuses to run code another
+  account could change, by design.
+- Playback that stays silent: `./ytmusic help playback` explains the mpv checks.
