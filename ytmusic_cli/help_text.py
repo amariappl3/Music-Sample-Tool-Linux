@@ -23,29 +23,26 @@ Search YouTube Music, stream or download tracks, and keep a persistent
 play queue that survives restarts. Playback runs in a background mpv
 process that later commands (skip, pause, queue ...) talk to.
 
-FIRST START (the Linux package)
-    This folder includes a private, verified Python setup. From a terminal
-    opened in this folder, run:
+FIRST START (from the source folder)
+    Set up once, in the folder that holds 14.4.8_Linux.py:
 
-        bash "Start YTMusic Tool.sh"
+        python3 -m venv .venv
+        . .venv/bin/activate
+        python -m pip install --upgrade pip
+        pip install --require-hashes -r requirements.lock
 
-    The first start takes a few minutes and opens the window when ready.
-    Later, choose YTMusic Tool from your applications menu, double-click
-    YTMusic Tool.desktop, or run a terminal command such as:
+    Then, with the environment active, run commands from that folder:
 
-        ./ytmusic search "daft punk"
-        ./ytmusic gui
+        {prog} search "daft punk"
+        {prog} gui
 
-    No system-wide install or administrator password is needed. For the
-    full setup, updates, moving or removing the package, see QUICK START.md.
-    Developers running the source directly need the libraries and programs
-    pinned in launcher/lock/req-linux-x86_64.txt and launcher/lock/explicit-linux-64.txt,
-    and must use a Python environment the safety checks trust. The packaged
-    launcher is the recommended way to run this copy.
+    The window needs PySide6, which is in requirements.lock. QUICK START.md has the
+    full setup, updates, and how to move or remove the tool. No
+    administrator password is needed.
 
 THE WINDOW
-    {prog} gui              opens the window. The package includes what it
-                            needs; a source-only checkout needs PySide6.
+    {prog} gui              opens the window (needs PySide6, which is in
+                            requirements.lock).
     Pages, in the sidebar on the left (Ctrl+1 ... Ctrl+5):
       Listen                search (or paste a YouTube link: its tracks are
                             listed); play, add to the queue, download or open
@@ -245,7 +242,7 @@ CONFIGURATION (environment variables)
 CACHES
     The last-search cache expires after 14 days. A stale cache is
     ignored, and `--from-cache` / `--use-last` fall back to a fresh
-    search with a one-line note. The `resolved-*` launcher cache
+    search with a one-line note. The `resolved-*` answer cache
     (mpv's yt-dlp) keeps its own 2-hour TTL, because YouTube stream
     URLs go stale in hours.
 
@@ -1053,8 +1050,8 @@ WHAT NO TOOL CAN PROTECT
       has one can sign in as you. Keep them out of synced folders.
     - The Python packages in the tool's private environment (ytmusicapi,
       yt-dlp ...) run with your full access. The package launcher checks
-      and updates them; use `launcher check-updates` instead of changing
-      this private environment by hand.
+      and updates them in your venv (see QUICK START.md). Upgrade yt-dlp with
+      `pip install -U yt-dlp`, not by editing its files.
     - Google sees every request. With --auth or browser cookies the
       activity is tied to your account, and using account cookies in
       an unofficial client can put that account at risk. A second
@@ -1076,12 +1073,12 @@ TROUBLESHOOTING
                                (3 tries) before failing, with a diagnostic
                                block printed to stderr.
 "Budget ... call not made"     see `help tracker`.
-"yt-dlp ... older than"        run `{prog} launcher check-updates`, then
+"yt-dlp ... older than"        run `pip install -U yt-dlp` in your venv, then
                                quit the player with `{prog} skip --quit`
                                and try again.
-"retag failed"                 run `{prog} launcher status`; if the
-                               bundled ffmpeg is missing or damaged, use
-                               `{prog} launcher repair`.
+"retag failed"                 if ffmpeg is missing, install it with
+                               `sudo apt install ffmpeg`, then install the
+                               locked libraries in your venv (QUICK START.md).
 No results for a search        try a shorter query; suggestions are printed.
 Stuck/orphaned mpv             `{prog} skip --quit`; stale ones are reaped
                                automatically on the next command.
@@ -1185,8 +1182,8 @@ WHERE THINGS ARE STORED
 def _help_text(topic: Optional[str] = None) -> str:
     """The text of one help topic (default: overview), ready to show.
 
-    "{version}" becomes the program version, "{prog}" in the text becomes the command name supplied by the launcher,
-    or "python 14.4.8_Linux.py" when a developer runs the source directly.
+    "{version}" becomes the program version, "{prog}" in the text becomes the command name (constants.PROG): the
+    file name run with python, for example "python 14.4.8_Linux.py".
     and "{prog_file}" just the file name. The overview ends with the list
     of topics. Called by: _print_help(), services.help_text() (the window).
     """

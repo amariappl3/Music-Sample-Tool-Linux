@@ -43,7 +43,7 @@ def _say_acoustid_missing() -> None:
     """
     reason = _ACOUSTID_IMPORT_ERROR[0] if _ACOUSTID_IMPORT_ERROR else "the library is missing"
     note(f"  [sidecar] The pyacoustid library could not be loaded ({reason}). AcoustID tag checks "
-         "are skipped. Run ./ytmusic launcher repair, then start again.")
+         "are skipped. Install it in your venv (see QUICK START.md), then start again.")
 
 
 @functools.lru_cache(maxsize=1)
@@ -97,8 +97,8 @@ def _acoustid_ready() -> tuple[bool, str]:
         return False, (f"AcoustID tag checks are off for this download: {problem}." if problem else "")
     missing = []
     if importlib.util.find_spec("acoustid") is None:
-        missing.append("the pyacoustid library is not installed (`./ytmusic launcher repair` "
-                       "installs it; in a venv: pip install --require-hashes -r requirements.lock)")
+        missing.append("the pyacoustid library is not installed ("
+                       "install it in your venv: pip install --require-hashes -r requirements.lock)")
     try:
         _resolve_tool("fpcalc", _TRUSTED_FPCALC)
     except YTMusicWrapperError:
