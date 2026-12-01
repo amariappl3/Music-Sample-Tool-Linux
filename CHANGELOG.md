@@ -81,6 +81,8 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
 - NEW  (Linux) install.py --desktop adds an application menu entry in
       ~/.local/share/applications; --remove-desktop deletes it. Only a file this tool wrote is
       changed, and a link or a file of yours with the same name is left alone.
+- HELP (Linux) README.md and QUICK START.md give the uninstall steps: saved logins, the menu
+      entry, the private settings folder, the package folder, and the music library (kept).
 
 ## CHANGES IN 14.4.8 (over 14.4.7) — a refused stream link is explained for the track it hit; "Called by" lines checked; help shows the real version
 

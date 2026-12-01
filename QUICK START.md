@@ -240,8 +240,20 @@ launcher and file names, commands, minimum versions, stale wording):
 ## Moving or removing the tool
 
 To move it, copy the whole folder and run step 3 again in the new place,
-because `.venv` stores absolute paths. To remove it, delete the folder. The
-library folder (`~/Music/YTMusic`) is separate: the tool does not delete it.
+because `.venv` stores absolute paths.
+
+To remove it on Linux, run these from the package folder, in this order. Steps
+1 to 3 need the tool, so do them before step 4:
+
+1. `./ytmusic cookies logout --all --yes` deletes every saved login and cookie profile.
+2. `python3 install.py --remove-desktop` removes the application menu entry.
+3. `rm -rf ~/.config/ytmusic-cli` deletes the tool's private settings. If you set
+   `XDG_CONFIG_HOME`, delete `$XDG_CONFIG_HOME/ytmusic-cli` instead. If you chose
+   another cookie folder with `./ytmusic cookies folder`, delete that folder too.
+4. `cd ..` then `rm -rf ytmusictool-linux` deletes the folder, `.venv`, caches,
+   logs and any git history. It cannot be undone.
+5. The music library (`~/Music/YTMusic` by default) is kept. Delete it yourself
+   with `rm -rf ~/Music/YTMusic` only if you no longer need the downloads.
 
 ## If something goes wrong
 
