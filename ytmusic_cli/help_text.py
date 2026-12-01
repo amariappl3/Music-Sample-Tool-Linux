@@ -40,6 +40,11 @@ FIRST START (a new install)
     and adds `./ytmusic selfcheck` (the offline self-check; tests/ comes with
     the package). No administrator password is needed to install the tool.
 
+    Updating from git: `git pull` in that folder, then run install.py again
+    if the lock file changed, then `./ytmusic selfcheck`.
+    On Linux, `python3 install.py --desktop` adds the tool to your application
+    menu (`--remove-desktop` removes it). QUICK START.md has every step.
+
 THE WINDOW
     {prog} gui              opens the window (needs PySide6, which is in
                             requirements.lock).
@@ -1183,7 +1188,7 @@ def _help_text(topic: Optional[str] = None) -> str:
     """The text of one help topic (default: overview), ready to show.
 
     "{version}" becomes the program version, "{prog}" in the text becomes the command name (constants.PROG): the
-    file name run with python, for example "python 14.4.8_Linux.py".
+    file name run with python, for example "python 14.4.9_Linux.py".
     and "{prog_file}" just the file name. The overview ends with the list
     of topics. Called by: _print_help(), services.help_text() (the window).
     """

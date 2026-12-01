@@ -55,8 +55,8 @@ Two things to check:
   you trust, for example a newer Ubuntu release's package, and check it with
   `mpv --version`. The install script checks this and stops with a `PROBLEM` line
   until it is fixed.
-- **Python 3.14.** Check with `python3 --version`. The locked libraries were
-  built with Python 3.14, so a different version is refused. Ubuntu 24.04 does not
+- **Python 3.14 or newer.** Check with `python3 --version`. The locked libraries were
+  built with Python 3.14, and an older Python is refused. Ubuntu 24.04 does not
   package Python 3.14. Install it with `uv` instead: `pip install uv`, then
   `uv python install 3.14`. Its builds include the venv module. Python.org also
   provides it.
@@ -99,7 +99,7 @@ Run these in a terminal, in the package folder:
 
 `.venv` is the tool's private environment: a folder of Python libraries used
 only by this tool. Activate it (`. .venv/bin/activate`) in every new terminal
-before you run `python 14.4.8_Linux.py ...` directly. The launcher does not
+before you run `python 14.4.9_Linux.py ...` directly. The launcher does not
 need activation.
 
 `pip check` should print `No broken requirements found.`
@@ -114,7 +114,7 @@ Run it in the package folder, as your normal user. It does this, in order:
 2. checks the system programs and window libraries from step 1, and prints the
    install command for anything missing (it never runs `sudo` itself);
 3. finds Python 3.14 (re-running itself with it if your `python3` is older);
-4. creates `.venv`, or reuses it if it was built with Python 3.14;
+4. creates `.venv`, or reuses it if it was built with Python 3.14 or newer;
 5. upgrades pip inside `.venv`;
 6. installs `requirements.lock` with `--require-hashes`;
 7. checks that every installed library is at its locked version, and runs `pip check`;
@@ -137,7 +137,7 @@ From the package folder:
 
     ./ytmusic selfcheck
 
-This runs the offline self-check (`tests/stress_14_4_8.py --quick --offline`).
+This runs the offline self-check (`tests/stress_14_4_9.py --quick --offline`).
 It replays saved YouTube answers, so it needs no network. Add `--only C,D` to
 run some sections, or `--log out.txt` to save the report.
 
@@ -164,7 +164,22 @@ From the package folder:
 
 ---
 
-## Updating
+## Updating the tool
+
+If the package came from git, update it like this:
+
+    cd <package folder>
+    git status           # should show nothing you changed by hand
+    git pull
+    python3 install.py   # rechecks the libraries; safe to run again
+    ./ytmusic selfcheck
+
+- Your music library and saved logins are outside the repository (see `.gitignore`), so `git pull` does not touch them.
+- If `git status` lists files you changed, save or commit them first, or `git pull` may refuse.
+- The `updates/` folder has the notes for each version.
+
+## Updating the libraries
+
 
 - **Libraries are pinned** in `requirements.lock`, and yt-dlp is one of them. To update one,
   edit `requirements.in` if you want a specific change, then run
@@ -172,6 +187,30 @@ From the package folder:
   their hashes. Then run step 3 again and the self-check.
   Do not upgrade a library by hand inside `.venv`: the self-check then reports the
   mismatch (H13), by design.
+
+## Step 6: Open the window (GUI)
+
+The window uses the same tool and library folder as the commands. Start it from the package folder:
+
+    ./ytmusic gui
+
+- It needs a desktop session. Run it from a terminal in your desktop. It will not open over SSH or from a root shell, and the tool says so when there is no display.
+- Only one window can be open at a time.
+- Options: `--outdir FOLDER` (the library folder), `--auth FILE` (a YouTube Music auth file), `--no-tracker` (turns off the play tracker). `./ytmusic help overview` lists them all.
+- If it will not open, the message names the missing part. For a missing window library, run `python3 install.py --check`, which lists the libraries and the command to install them (step 1).
+
+## Step 7: Add it to your app menu (optional)
+
+On Linux you can make the app show in your desktop's application menu. Run this from the package folder:
+
+    python3 install.py --desktop
+
+It writes one file, `ytmusic-cli.desktop`, into `~/.local/share/applications` for your account only (no sudo). The menu entry runs `./ytmusic gui` from this folder and uses the icon in `assets/ytmusic-cli.svg`.
+
+- **Moved the folder?** Run the command again from the new place. It replaces the old entry.
+- **Remove it:** `python3 install.py --remove-desktop`. The tool deletes only a file it wrote. If a file with that name is yours, it leaves it alone and says so.
+- **Refused?** The message says why. A folder path with `"`, `\`, a backtick, `$` or `%` cannot be used in a menu entry; move the package to a plainer path. A launcher that is not executable needs `chmod +x ytmusic`.
+- **Not showing yet?** Some desktops need a moment, or a log-out and log-in, before a new menu entry appears.
 
 ## Developer tools (optional)
 
@@ -184,6 +223,11 @@ This writes `dev-linux-x86_64.txt`, `dev-linux-aarch64.txt` and `dev-macos.txt`
 into OUTDIR. Install one with:
 
     .venv/bin/python -m pip install --require-hashes -r OUTDIR/dev-linux-x86_64.txt
+
+To check that the guides and the help text still match the code (version numbers,
+launcher and file names, commands, minimum versions, stale wording):
+
+    python3 tools/check_docs.py
 
 ## Where things are stored
 
@@ -203,6 +247,9 @@ library folder (`~/Music/YTMusic`) is separate: the tool does not delete it.
 
 - `./ytmusic help troubleshooting` lists common messages and what each means.
 - A `MISSING` or `PROBLEM` line from the install script: fix that item in step 1.
+- `ytmusic ... belongs to another account or can be changed by others; not running it.` The launcher
+  refuses to run code another account could change. Make the folder yours (`chown -R $USER`) and
+  remove write access for others (`chmod -R o-w`), then run it again.
 - `.venv` missing when you run `./ytmusic`: run step 3.
 - A message about a folder or library that another account could change: fix the
   folder's permissions, then start again. The tool refuses to run code another

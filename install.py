@@ -17,13 +17,18 @@ What it does, in order:
      and that the installed libraries have no broken requirements (pip check).
   9. Makes the ytmusic launcher executable and, with --selfcheck, runs the
      offline self-check.
+ 10. Linux only, with --desktop: adds an entry to your application menu
+     (a .desktop file in ~/.local/share/applications). --remove-desktop
+     deletes that entry. Only a file this script wrote is ever changed.
 
 Usage (from the folder that holds this file):
 
-    python3 install.py              install (safe to run again)
-    python3 install.py --check      report only; change nothing
-    python3 install.py --force      delete .venv and build it again
-    python3 install.py --selfcheck  also run the offline self-check
+    python3 install.py                  install (safe to run again)
+    python3 install.py --check          report only; change nothing
+    python3 install.py --force          delete .venv and build it again
+    python3 install.py --selfcheck      also run the offline self-check
+    python3 install.py --desktop        also add the application menu entry (Linux)
+    python3 install.py --remove-desktop remove the application menu entry (Linux)
 
 Exit codes: 0 done, 1 something is missing or failed, 2 bad arguments.
 
@@ -40,6 +45,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -401,12 +407,184 @@ def make_launcher_executable() -> None:
         launcher.chmod(launcher.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
 
+# ---- Application menu entry (Linux only) -----------------------------------
+#
+# A desktop entry is a small text file in ~/.local/share/applications. The
+# desktop reads it to show the app in its menu. It is written for your own
+# account only (no sudo). The file carries a marker line, so this script can
+# tell its own file from one you made, and it never overwrites or deletes the
+# other kind.
+
+DESKTOP_FILE_NAME = "ytmusic-cli.desktop"
+DESKTOP_MARKER = "Written by install.py (YouTube Music CLI)"
+ICON_FILE_NAME = "ytmusic-cli.svg"
+# Characters a .desktop Exec or Path line cannot carry safely. They are refused
+# rather than escaped, so a folder with one of them in its name gets a clear message.
+UNSAFE_DESKTOP_CHARACTERS = "\n\r\x00\"\\`$%"
+
+
+def desktop_entry_path(home: Path) -> Path:
+    """Where the application menu entry lives for this user."""
+    return home / ".local" / "share" / "applications" / DESKTOP_FILE_NAME
+
+
+def home_folder() -> Optional[Path]:
+    """The user's home folder, or None when the system does not name one."""
+    try:
+        home = Path.home()
+    except RuntimeError:
+        return None
+    return home if home.is_dir() else None
+
+
+# The largest entry file this script will open to read its marker. A real entry is about 400 bytes.
+MAX_ENTRY_BYTES = 64 * 1024
+
+
+def _is_ours(path: Path) -> bool:
+    """True when the file exists, is a plain file of sane size, and carries this script's marker.
+
+    The size is checked before reading, so a huge file planted at the entry's place
+    is never loaded into memory.
+    """
+    if path.is_symlink() or not path.is_file():
+        return False
+    try:
+        if path.stat().st_size > MAX_ENTRY_BYTES:
+            return False
+        return DESKTOP_MARKER in path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
+def _folder_chain_is_safe(home: Path, folder: Path) -> Optional[str]:
+    """Return why the folder chain from home to folder cannot be used, or None when it is safe.
+
+    Every folder that exists on the way must be a real folder (not a link) that
+    belongs to your account, so nothing outside your home is written to.
+    """
+    uid = os.getuid() if hasattr(os, "getuid") else None
+    current = home
+    for part in folder.relative_to(home).parts:
+        current = current / part
+        if current.is_symlink():
+            return f"{current} is a link"
+        if current.exists():
+            if not current.is_dir():
+                return f"{current} is not a folder"
+            if uid is not None and current.stat().st_uid != uid:
+                return f"{current} belongs to another account"
+    return None
+
+
+def _refresh_menu(folder: Path) -> None:
+    """Ask the desktop to re-read the applications folder, if the tool for it is installed."""
+    tool = shutil.which("update-desktop-database")
+    if tool is None:
+        say("  (update-desktop-database is not installed, so the menu may take a while to show the entry)")
+        return
+    done = subprocess.run([tool, str(folder)], capture_output=True, text=True, timeout=60)
+    if done.returncode != 0:
+        say(f"  [warning] update-desktop-database failed: {done.stderr.strip() or 'no message'}")
+
+
+def desktop_entry_text(folder: Path, launcher: Path, icon: Path) -> str:
+    """The text of the .desktop file. Every value is checked first by write_desktop_entry."""
+    # Exec takes the launcher in double quotes; the unsafe characters were refused already.
+    return "\n".join([
+        "[Desktop Entry]",
+        f"# {DESKTOP_MARKER}. Remove it with: python3 install.py --remove-desktop",
+        "Type=Application",
+        "Name=YouTube Music CLI",
+        "Comment=Search, play and download from YouTube Music",
+        f'Exec="{launcher}" gui',
+        f"Path={folder}",
+        f"Icon={icon}",
+        "Terminal=false",
+        "StartupNotify=false",
+        "Categories=Audio;Music;",
+        "",
+    ])
+
+
+def write_desktop_entry(home: Path, system: str) -> int:
+    """Write the application menu entry for this package. Return 0 on success."""
+    if system != "linux":
+        return fail("the application menu entry is for Linux desktops only")
+    launcher = HERE / "ytmusic"
+    icon = HERE / "assets" / ICON_FILE_NAME
+    if not launcher.is_file():
+        return fail("the ytmusic launcher is missing; the package is incomplete")
+    if not os.access(launcher, os.X_OK):
+        return fail("ytmusic is not executable; run: chmod +x ytmusic (or python3 install.py)")
+    if not icon.is_file():
+        return fail(f"assets/{ICON_FILE_NAME} is missing; the package is incomplete")
+    for value in (str(HERE), str(launcher), str(icon)):
+        bad = sorted(set(value) & set(UNSAFE_DESKTOP_CHARACTERS))
+        if bad:
+            return fail(f"the folder path {value!r} has characters an application menu entry cannot "
+                        f"hold ({' '.join(repr(c) for c in bad)}); move the package to a plainer path")
+    dest = desktop_entry_path(home)
+    unsafe = _folder_chain_is_safe(home, dest.parent)
+    if unsafe:
+        return fail(f"{unsafe}; the menu entry was not written. Fix that folder, then run this again")
+    if dest.is_symlink():
+        return fail(f"{dest} is a link; it was left alone. Remove it yourself, then run this again")
+    if dest.exists() and not _is_ours(dest):
+        return fail(f"{dest} exists and was not written by this tool; it was left alone")
+    try:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        handle, temp_name = tempfile.mkstemp(dir=str(dest.parent), prefix=".ytmusic-cli-", suffix=".tmp")
+        try:
+            with os.fdopen(handle, "w", encoding="utf-8") as out:
+                out.write(desktop_entry_text(HERE, launcher, icon))
+            os.chmod(temp_name, 0o644)
+            os.replace(temp_name, dest)
+        except BaseException:
+            # Never leave a half-written temporary file behind.
+            if os.path.exists(temp_name):
+                os.unlink(temp_name)
+            raise
+    except OSError as exc:
+        return fail(f"could not write {dest}: {exc}")
+    say(f"  [ok]      Application menu entry written: {dest}")
+    _refresh_menu(dest.parent)
+    return 0
+
+
+def remove_desktop_entry(home: Path, system: str) -> int:
+    """Delete the application menu entry this script wrote. Return 0 when it is gone or was never there."""
+    if system != "linux":
+        return fail("the application menu entry is for Linux desktops only")
+    dest = desktop_entry_path(home)
+    unsafe = _folder_chain_is_safe(home, dest.parent)
+    if unsafe:
+        return fail(f"{unsafe}; nothing was removed")
+    if dest.is_symlink():
+        return fail(f"{dest} is a link; it was left alone. Remove it yourself")
+    if not dest.exists():
+        say("  No application menu entry to remove.")
+        return 0
+    if not _is_ours(dest):
+        return fail(f"{dest} was not written by this tool; it was left alone")
+    try:
+        dest.unlink()
+    except OSError as exc:
+        return fail(f"could not remove {dest}: {exc}")
+    say(f"  [ok]      Removed the application menu entry: {dest}")
+    _refresh_menu(dest.parent)
+    return 0
+
+
 def parse_args(argv: List[str]) -> Optional[Dict[str, bool]]:
     """Read the options. Returns a dict of flags, or None after printing a usage error."""
-    flags = {"check": False, "force": False, "selfcheck": False}
+    flags = {"check": False, "force": False, "selfcheck": False,
+             "desktop": False, "remove_desktop": False}
     for arg in argv:
-        if arg in ("--check", "--force", "--selfcheck"):
+        if arg in ("--check", "--force", "--selfcheck", "--desktop"):
             flags[arg[2:]] = True
+        elif arg == "--remove-desktop":
+            flags["remove_desktop"] = True
         elif arg in ("-h", "--help"):
             say(__doc__ or "")
             raise SystemExit(0)
@@ -427,6 +605,14 @@ def main(argv: List[str]) -> int:
     system = current_system()
     if system is None:
         return fail(f"this package supports Linux and macOS, not {sys.platform}")
+    if flags["desktop"] or flags["remove_desktop"]:
+        if system != "linux":
+            return fail("--desktop and --remove-desktop are for Linux desktops only")
+        home = home_folder()
+        if home is None:
+            return fail("could not find your home folder (HOME is not set to a folder)")
+        if flags["remove_desktop"]:
+            return remove_desktop_entry(home, system)
     entry = find_entry(HERE, SYSTEMS[system]["suffix"])
     if entry is None:
         return fail(f"no single {SYSTEMS[system]['suffix']} entry file found next to install.py")
@@ -464,6 +650,10 @@ def main(argv: List[str]) -> int:
     if code != 0:
         return code
     make_launcher_executable()
+    if flags["desktop"]:
+        code = write_desktop_entry(home, system)
+        if code != 0:
+            return code
     say("")
     say("Setup complete. Try:")
     say('  ./ytmusic search "daft punk"')
@@ -471,9 +661,9 @@ def main(argv: List[str]) -> int:
     say("  ./ytmusic selfcheck     (runs the offline self-check)")
     say("Guide: QUICK START.md (troubleshooting, updates, removal). Overview: README.md")
     if flags["selfcheck"]:
-        self_test = HERE / "tests" / "stress_14_4_8.py"
+        self_test = HERE / "tests" / "stress_14_4_9.py"
         if not self_test.is_file():
-            return fail("tests/stress_14_4_8.py is missing; the package is incomplete")
+            return fail("tests/stress_14_4_9.py is missing; the package is incomplete")
         say("")
         say("Running the offline self-check ...")
         return run_streamed([str(VENV / "bin" / "python"), str(self_test), "--quick", "--offline"], HERE)

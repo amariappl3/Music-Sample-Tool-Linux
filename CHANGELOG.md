@@ -57,6 +57,31 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            caches modules, not the file you start). Measured here: 85-95 ms
            per start instead of 140-160 ms, before counting those imports.
 
+## CHANGES IN 14.4.9 (over 14.4.8) — first-time install and updates from git, the window quick start, drift checks, the Linux application menu entry
+
+- NEW  install.py sets up the private .venv (Linux and macOS): checks the system programs,
+      Python 3.14 or newer, the hash-locked libraries, their versions and `pip check`.
+      Options: --check, --force, --selfcheck. Safe to run again.
+- NEW  The ytmusic launcher runs the entry file for your system and routes `selfcheck`.
+- NEW  README.md and QUICK START.md: install, first commands, the window (GUI), updating from
+      git, removal and troubleshooting.
+- NEW  tools/check_docs.py checks the guides and help text against the code: version numbers,
+      launcher and file names, commands, install options, minimum mpv and Python, and stale
+      wording. tests/test_14_docs.py checks the checker itself.
+- FIX  The window's missing-PySide6 message points to install.py instead of a pip command.
+- FIX  The guides said a Python other than 3.14 is refused; 3.14 or newer is accepted.
+- CHG  Version 14.4.9: the launcher is 14.4.9_Linux.py, the self-check is tests/stress_14_4_9.py,
+      and the tests are named test_14_4_9.py. Nothing else in the program changed behaviour.
+- SEC  install.py --desktop refuses any link on the way to ~/.local/share/applications, and any
+      folder there that belongs to another account, so nothing outside your home is written.
+      The marker check reads only files up to 64 KB, so a planted huge file is never loaded.
+      A file this tool did not write is never overwritten or removed.
+- FIX  tools/check_docs.py: type annotations that mypy rejected (the minimum-version tuples).
+- HELP help shows the install, updates from git and (Linux) the application menu entry.
+- NEW  (Linux) install.py --desktop adds an application menu entry in
+      ~/.local/share/applications; --remove-desktop deletes it. Only a file this tool wrote is
+      changed, and a link or a file of yours with the same name is left alone.
+
 ## CHANGES IN 14.4.8 (over 14.4.7) — a refused stream link is explained for the track it hit; "Called by" lines checked; help shows the real version
 
 Version 14.4.8 is the next release after 14.4.7 (see VERSIONING.md).

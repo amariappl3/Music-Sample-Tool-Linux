@@ -38,6 +38,8 @@ IGNORED_SUFFIXES = {".pyc"}
 # Files that exist on one copy only, by design.
 LINUX_ONLY: dict[str, str] = {
     "requirements.lock": "Linux pins (the Mac has requirements-macos.lock)",
+    "assets/ytmusic-cli.svg": "the application menu icon (install.py --desktop; Linux desktops only)",
+    "tests/test_14_desktop.py": "the Linux application menu checks (install.py --desktop)",
     "tests/probe_keyring_14_4_4.py": "the Ubuntu keyring probe for review item 5a (secret-tool)",
 }
 MAC_ONLY: dict[str, str] = {
@@ -65,8 +67,9 @@ PLATFORM_DIFFERENT: dict[str, str] = {
     "ytmusic_cli/__init__.py": "the Mac copy lists macos.py in its module table",
     "ytmusic_cli/downloader_client.py": "the Mac desktop notice goes through macos.desktop_notice",
     "requirements.in": "Mac-only libraries and their markers (psutil, keyring, pycryptodomex)",
-    "tests/stress_14_4_8.py": "Mac branches: keyring stand-in, Homebrew programs, desktop-session check",
-    "tests/test_14_4_8.py": "the Mac checks AES-GCM profiles with a Keychain key; Linux checks gpg profiles",
+    "updates/14.4.9-install-and-updates.md": "the release note names this platform; only the Linux note mentions the application menu entry",
+    "tests/stress_14_4_9.py": "Mac branches: keyring stand-in, Homebrew programs, desktop-session check",
+    "tests/test_14_4_9.py": "the Mac checks AES-GCM profiles with a Keychain key; Linux checks gpg profiles",
     "tests/test_14_core.py": "Mac stand-ins for the Keychain; .enc profile names instead of .gpg",
     "tests/test_14_fixes.py": "the stray-mpv checks are Linux-only (the Mac checks run in test_14_macos.py)",
     "QUICK START.md": "each copy has its own setup steps (lock file, system programs, commands)",
@@ -81,7 +84,7 @@ PLATFORM_DIFFERENT: dict[str, str] = {
 }
 
 VERSION_RE = re.compile(r'^__version__\s*=\s*"([^"]+)"', re.MULTILINE)
-# The launcher is named after its version and OS, e.g. 14.4.8_Linux.py: check 4 covers it.
+# The launcher is named after its version and OS, e.g. 14.4.9_Linux.py: check 4 covers it.
 LAUNCHER_RE = re.compile(r"^\d+\.\d+\.\d+_(Linux|Mac)\.py$")
 VERSION_FILE = "ytmusic_cli/constants.py"
 

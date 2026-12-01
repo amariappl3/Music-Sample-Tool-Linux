@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- Application menu icon for the YouTube Music CLI (used by the install.py desktop option). -->
+  <rect x="16" y="16" width="224" height="224" rx="48" ry="48" fill="#1f2328"/>
+  <path d="M104 62 L200 40 L200 168 A28 22 0 1 1 186 146 L186 70 L118 86 L118 180 A28 22 0 1 1 104 158 Z" fill="#f2f2f2"/>
+</svg>

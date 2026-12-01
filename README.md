@@ -1,7 +1,7 @@
 # YTMusic Tool
 
 A command-line and window tool for searching, playing, queuing and downloading
-from YouTube Music. Version 14.4.8. Runs on Linux and macOS.
+from YouTube Music. Version 14.4.9. Runs on Linux and macOS.
 
 ## Quick install
 
@@ -22,6 +22,10 @@ You need Python 3.14 and mpv 0.42.0 or newer. Full details are in
 
        ./ytmusic selfcheck
 
+Open the window (needs a desktop session): `./ytmusic gui`.
+
+To update a git copy: `git pull`, then `python3 install.py`.
+
 Prefer to do it by hand? QUICK START.md has the manual setup as option 1.
 
 ## Where to read next
@@ -36,4 +40,3 @@ Prefer to do it by hand? QUICK START.md has the manual setup as option 1.
 - Do not run the tool or the install script with `sudo`. It refuses to run as root.
 - The Mac package has been checked on Linux only. Please report any problem
   from `./ytmusic selfcheck` on a real Mac.
-# Music-Sample-Tool-Linux
