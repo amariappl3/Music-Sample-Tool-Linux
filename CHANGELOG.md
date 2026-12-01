@@ -83,6 +83,8 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
       changed, and a link or a file of yours with the same name is left alone.
 - HELP (Linux) README.md and QUICK START.md give the uninstall steps: saved logins, the menu
       entry, the private settings folder, the package folder, and the music library (kept).
+- CHG  Internal, no change in behaviour: one shared _ui() (constants.py; hardening.py imports it) and one
+      shared theme-change handler for the sidebar and player bar (ThemedWidget in ytmusic_gui/common.py).
 
 ## CHANGES IN 14.4.8 (over 14.4.7) — a refused stream link is explained for the track it hit; "Called by" lines checked; help shows the real version
 
