@@ -47,6 +47,7 @@ MAC_ONLY: dict[str, str] = {
     "requirements-macos.lock": "the Mac pins",
     "tests/test_14_macos.py": "the live Mac checks",
     "tests/test_14_keychain_retry.py": "the Keychain retry checks",
+    "tests/test_14_app.py": "the macOS application bundle checks (install.py --app)",
 }
 
 # Files on both copies that are expected to differ, with the reason.
@@ -72,6 +73,7 @@ PLATFORM_DIFFERENT: dict[str, str] = {
     "tests/test_14_4_9.py": "the Mac checks AES-GCM profiles with a Keychain key; Linux checks gpg profiles",
     "tests/test_14_core.py": "Mac stand-ins for the Keychain; .enc profile names instead of .gpg",
     "tests/test_14_fixes.py": "the stray-mpv checks are Linux-only (the Mac checks run in test_14_macos.py)",
+    "install.py": "the macOS application bundle (--app, --remove-app); the Linux copy has the menu entry (--desktop) instead",
     "README.md": "the Linux copy has an uninstall section (the Mac copy has none yet)",
     "QUICK START.md": "each copy has its own setup steps (lock file, system programs, commands)",
     "CHANGELOG.md": "each copy records its own platform changes",

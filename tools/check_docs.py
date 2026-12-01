@@ -59,7 +59,7 @@ READER_DOCS: Tuple[str, ...] = ("README.md", "QUICK START.md")
 READER_CHOSEN: Set[str] = {"out.txt"}
 # Names that install.py writes into the user's home folder when it runs (never shipped in the
 # package). The docs may name them in backticks; the checker accepts them on purpose.
-GENERATED_NAMES: Set[str] = {"ytmusic-cli.desktop"}
+GENERATED_NAMES: Set[str] = {"ytmusic-cli.desktop", "YouTube Music CLI.app"}
 # Folders that a run creates; they are never part of the package.
 SKIPPED_DIRS: Set[str] = {".venv", "__pycache__", ".git", ".ruff_cache", ".mypy_cache", ".pytest_cache"}
 
