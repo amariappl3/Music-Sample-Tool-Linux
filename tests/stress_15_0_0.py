@@ -1685,7 +1685,8 @@ try:
                             ("test_14_fixes.py", 300), ("test_14_install.py", 120),
                             ("test_14_docs.py", 120), ("test_14_desktop.py", 120),
                             ("test_14_bump.py", 240),
-                            ("test_14_copy.py", 120)):
+                            ("test_14_copy.py", 120),
+                            ("test_14_convert.py", 300), ("test_14_convert_gui.py", 300)):
             run_test_file(name, limit)
 
         # U4: `gui` without a desktop session: one clear line, no Qt crash.

@@ -501,6 +501,7 @@ _ALLOWED_HOSTS = ("music.youtube.com", "youtube.com", "youtu.be", "www.youtube.c
 _TRUSTED_MPV = ("/usr/bin/mpv", "/usr/local/bin/mpv", "/snap/bin/mpv")
 _TRUSTED_YTDLP = ("/usr/bin/yt-dlp", "/usr/local/bin/yt-dlp")
 _TRUSTED_FFMPEG = ("/usr/bin/ffmpeg", "/usr/local/bin/ffmpeg")
+_TRUSTED_FFPROBE = ("/usr/bin/ffprobe", "/usr/local/bin/ffprobe")
 _TRUSTED_FPCALC = ("/usr/bin/fpcalc", "/usr/local/bin/fpcalc")
 _TRUSTED_NOTIFY = ("/usr/bin/notify-send", "/usr/local/bin/notify-send")
 _YTDL_EXTRACTOR_ARG_KEYS = frozenset({
