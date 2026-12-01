@@ -99,7 +99,7 @@ Run these in a terminal, in the package folder:
 
 `.venv` is the tool's private environment: a folder of Python libraries used
 only by this tool. Activate it (`. .venv/bin/activate`) in every new terminal
-before you run `python 14.4.9_Linux.py ...` directly. The launcher does not
+before you run `python 15.0.0_Linux.py ...` directly. The launcher does not
 need activation.
 
 `pip check` should print `No broken requirements found.`
@@ -137,7 +137,7 @@ From the package folder:
 
     ./ytmusic selfcheck
 
-This runs the offline self-check (`tests/stress_14_4_9.py --quick --offline`).
+This runs the offline self-check (`tests/stress_15_0_0.py --quick --offline`).
 It replays saved YouTube answers, so it needs no network. Add `--only C,D` to
 run some sections, or `--log out.txt` to save the report.
 
