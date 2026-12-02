@@ -60,8 +60,8 @@ _UNLOCKED_LOCK = threading.RLock()   # the window's jobs and its closing all cha
 # Each process that holds opened logins lists them in .owner-<pid>.list in the
 # same folder, so the copies of a process that crashed (no atexit)
 # can be deleted later by _sweep_dead_owners().
-_OWNER_LIST_RE = re.compile(r"^\.owner-(\d{1,10})\.list$")
-_OPENED_NAME_RE = re.compile(r"^use-[0-9a-f]{16}\.txt$")
+_OWNER_LIST_RE = re.compile(r"^\.owner-(\d{1,10})\.list\Z")
+_OPENED_NAME_RE = re.compile(r"^use-[0-9a-f]{16}\.txt\Z")
 # A typed password is kept in this process ONLY inside _hold_typed_password(): one seal and its check-open
 # (`cookies encrypt-old`). Everywhere else it is used once and forgotten, so a window that stays open for hours
 # never holds one, and a new password is never taken from an earlier unlock.
