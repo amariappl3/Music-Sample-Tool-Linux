@@ -612,7 +612,6 @@ def _ensure_private_dir(path: Path) -> Path:
     return path
 
 
-@functools.lru_cache(maxsize=1)
 def _reap_child(proc: "subprocess.Popen[Any]") -> None:
     """Collect `proc`'s exit in a background thread, so it never stays <defunct> (a zombie) while we run on.
 
@@ -659,6 +658,7 @@ def _private_ram_dir() -> Optional[Path]:
     return _private_dir_at(Path(runtime) / _STATE_DIR_NAME)
 
 
+@functools.lru_cache(maxsize=1)
 def _private_state_dir() -> Optional[Path]:
     """Find (or create) a folder only we can read, for small state files.
 

@@ -36,7 +36,7 @@ RUN.mkdir(mode=0o700)
 os.environ.update(HOME=str(HOME), XDG_RUNTIME_DIR=str(RUN), XDG_CONFIG_HOME=str(SCRATCH / "cfg"))
 os.environ.pop("MPV_YTDL_COOKIES", None)
 
-from ytmusic_cli import cookie_files  # noqa: E402
+from ytmusic_cli import cookie_files, hardening  # noqa: E402
 from ytmusic_cli.constants import YTMusicWrapperError  # noqa: E402
 
 FAILURES = 0
@@ -69,7 +69,8 @@ def refused(call) -> str:
 print("1. decrypted cookie copies stay in memory")
 SECRET = b"# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tsecret\n"
 cookie_files._cookie_file_bytes = lambda src: SECRET          # stands in for the gpg step
-profile = SCRATCH / "work.gpg"
+SAVED = ".enc" if cookie_files._is_encrypted_profile("x.enc") else ".gpg"      # a saved login is .gpg on Linux, .enc on a Mac
+profile = SCRATCH / f"work{SAVED}"
 profile.write_bytes(b"x")
 plain = SCRATCH / "cookies.txt"
 plain.write_bytes(SECRET)
@@ -80,6 +81,10 @@ check("the copy is 0600", stat.S_IMODE(copy.stat().st_mode) == 0o600)
 copy.unlink()
 
 del os.environ["XDG_RUNTIME_DIR"]
+real_temp = getattr(hardening, "user_temp_dir", None)
+if real_temp is not None:                       # a Mac also has its private per-user temp folder: take it away too
+    hardening.user_temp_dir = lambda: None
+hardening._private_state_dir.cache_clear()
 message = refused(lambda: cookie_files._private_cookie_copy(str(profile), "run-2.txt"))
 check("without a runtime folder, a saved profile is refused with a clear message",
       "XDG_RUNTIME_DIR" in message and "desktop session" in message, message)
@@ -95,6 +100,9 @@ check("a plain cookies.txt (already plain text) may still be copied to cache",
       copy.read_bytes() == SECRET and ".cache" in copy.parts)
 copy.unlink()
 os.environ["XDG_RUNTIME_DIR"] = str(RUN)
+if real_temp is not None:
+    hardening.user_temp_dir = real_temp
+hardening._private_state_dir.cache_clear()
 
 link_target = SCRATCH / "elsewhere"
 link_target.mkdir(mode=0o700)
@@ -413,16 +421,16 @@ check("a first download keeps its plain name", there.name == "Song.m4a" and ther
 print("7. reaping, descriptors, the tracker, the opened-login list, SystemExit in a job")
 import socket  # noqa: E402
 
-from ytmusic_cli import hardening, keyring_logins, storage, ytmusic_api  # noqa: E402
+from ytmusic_cli import keyring_logins, storage, ytmusic_api  # noqa: E402
 from ytmusic_cli.playback import MpvSession  # noqa: E402
 
 child = subprocess.Popen([sys.executable, "-c", "pass"])
 hardening._reap_child(child)
 deadline = time.monotonic() + 15
-while Path(f"/proc/{child.pid}").exists() and time.monotonic() < deadline:
+while child.returncode is None and time.monotonic() < deadline:     # the reaper thread's wait() sets it
     time.sleep(0.05)
 check("B7 a child nobody waits for is collected by the reaper (no <defunct> left)",
-      not Path(f"/proc/{child.pid}").exists())
+      child.returncode == 0)
 
 read_end, write_end = os.pipe()
 pipe = os.fdopen(read_end, "rb")
