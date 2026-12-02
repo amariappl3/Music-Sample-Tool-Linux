@@ -596,10 +596,43 @@ def _ensure_private_dir(path: Path) -> Path:
 
 
 @functools.lru_cache(maxsize=1)
+def _private_dir_at(cand: Path) -> Optional[Path]:
+    """Make `cand` (0700) if needed and return it when it is a real folder of ours, else None.
+
+    Called by: _private_state_dir(), _private_ram_dir().
+    """
+    try:
+        cand.mkdir(mode=0o700, parents=True, exist_ok=True)
+        st = cand.lstat()
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
+            return None
+        if st.st_mode & 0o077:
+            cand.chmod(0o700)
+        return cand
+    except OSError:
+        return None
+
+
+def _private_ram_dir() -> Optional[Path]:
+    """The private folder in memory: $XDG_RUNTIME_DIR/ytmusic-cli, or None when there is no such folder.
+
+    Unlike _private_state_dir() there is NO fallback to a folder on disk.
+    Secrets that must never reach a disk (an opened login) go only here:
+    over ssh or from cron there is no runtime folder, and the caller then
+    refuses instead of writing to ~/.cache.
+    Called by: cookie_files._private_cookie_copy(), cookie_files._sweep_cookie_copies().
+    """
+    runtime = os.environ.get("XDG_RUNTIME_DIR", "")
+    if not runtime.startswith("/"):
+        return None
+    return _private_dir_at(Path(runtime) / _STATE_DIR_NAME)
+
+
 def _private_state_dir() -> Optional[Path]:
     """Find (or create) a folder only we can read, for small state files.
 
-    Tries $XDG_RUNTIME_DIR/ytmusic-cli, then ~/.cache/ytmusic-cli.
+    Tries $XDG_RUNTIME_DIR/ytmusic-cli, then ~/.cache/ytmusic-cli. The
+    second is on disk, so nothing secret may go there: see _private_ram_dir().
 
     Called by: _last_socket_file(), _private_cookie_copy().
     """
@@ -610,16 +643,9 @@ def _private_state_dir() -> Optional[Path]:
     with contextlib.suppress(RuntimeError):
         candidates.append(Path.home() / ".cache" / _STATE_DIR_NAME)
     for cand in candidates:
-        try:
-            cand.mkdir(mode=0o700, parents=True, exist_ok=True)
-            st = cand.lstat()
-            if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
-                continue
-            if st.st_mode & 0o077:
-                cand.chmod(0o700)
-            return cand
-        except OSError:
-            continue
+        found = _private_dir_at(cand)
+        if found is not None:
+            return found
     return None
 
 
