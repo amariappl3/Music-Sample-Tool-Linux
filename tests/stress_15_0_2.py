@@ -156,7 +156,7 @@ def _holds_13(folder: Path) -> bool:
 # 15.0.1 is the folder given, else this file's own folder, else the one above it.
 PROJECT = (Path(OPT.project).resolve() if OPT.project
            else next((f for f in (_HERE, _HERE.parent) if _holds_13(f)), _HERE))
-ENTRY = PROJECT / "15.0.1_Linux.py"
+ENTRY = PROJECT / "15.0.2_Linux.py"
 # The adapter for the old suites: next to this file, or in any tests* folder of the project.
 ADAPTER = next((p for p in [_HERE / "compat_single_module.py",
                             *sorted(PROJECT.glob("tests*/compat_single_module.py"))] if p.is_file()),

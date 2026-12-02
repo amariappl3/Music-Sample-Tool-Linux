@@ -1,4 +1,4 @@
-"""Tests for 15.0.1 that you can run on your own computer.
+"""Tests for 15.0.2 that you can run on your own computer.
 
 Run as your normal account (not root), from the project folder:
     python tests/test_15_0_1.py

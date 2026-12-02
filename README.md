@@ -27,6 +27,9 @@ Open the window (needs a desktop session): `./ytmusic gui`.
 
 To update a git copy: `git pull`, then `python3 install.py`.
 
+Or let the tool do it: `./ytmusic update` (or the window's **Update**
+button). See `./ytmusic help update`.
+
 Prefer to do it by hand? QUICK START.md has the manual setup as option 1.
 
 ## What it does

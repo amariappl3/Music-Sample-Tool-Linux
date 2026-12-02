@@ -57,6 +57,40 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            caches modules, not the file you start). Measured here: 85-95 ms
            per start instead of 140-160 ms, before counting those imports.
 
+## CHANGES IN 15.0.2 (over 15.0.1) — updating from the tool itself: an `update` command and a window button
+
+    - NEW  `update` command (`./ytmusic update`): checks origin/main
+           for a newer version, asks, then `git pull --ff-only` and
+           `python3 install.py`. Flags: `--check` (status only; exit 1
+           when behind), `--yes` (no prompt), `--dry-run` (say what
+           would happen, change nothing). Exit codes: 0 up to date /
+           updated, 1 update available (--check), 2 blocked, 3 failed.
+           Help topic `help update`.
+    - NEW  File > Check for updates ... in the window, and an Update
+           button on the status bar, both running the same code as the
+           `update` command through ytmusic_cli/updates.py. A progress
+           dialog streams every line of `git` and `install.py` as it
+           arrives; on success the window offers to restart.
+    - SEC  Every safety gate that the launcher and the installer already
+           enforce is enforced here too: no dirty tree, no branch other
+           than main, no root, no group/world-writable package folder.
+           Each gate is checked again immediately before `git pull`, so
+           the tree cannot change between the check and the pull. `git
+           pull --ff-only` never creates a merge commit or resolves a
+           conflict silently; after the pull, the local version must
+           match the version the remote advertised, or install.py is
+           not run at all. An unreachable remote is reported and the
+           command stops; nothing is guessed.
+    - CHG  ytmusic_cli/updates.py is the single source of truth for
+           checking and applying an update, so the CLI and the GUI
+           cannot drift apart. No GUI import; a test asserts it.
+           tests/test_updates.py covers semver, the safety gates,
+           `--dry-run` (no install.py call), an offline remote, and a
+           blocked status returning exit 2 without side effects.
+    - CHG  tools/bump_version.py renamed the entry file (15.0.1_Linux.py
+           -> 15.0.2_Linux.py), constants._ENTRY_NAME, and the test file
+           names.
+
 ## CHANGES IN 15.0.1 (over 15.0.0) — fixes from the code review: login copies, Python 3.14 only, queue and downloader state, child processes
 
 - SEC  An opened (decrypted) login is only copied into the private in-memory folder ($XDG_RUNTIME_DIR on Linux; the
