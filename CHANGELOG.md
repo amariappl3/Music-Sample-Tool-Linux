@@ -87,7 +87,7 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            tests/test_updates.py covers semver, the safety gates,
            `--dry-run` (no install.py call), an offline remote, and a
            blocked status returning exit 2 without side effects.
-    - CHG  tools/bump_version.py renamed the entry file (15.0.1_Linux.py
+    - CHG  The entry file was renamed (15.0.1_Linux.py
            -> 15.0.2_Linux.py), constants._ENTRY_NAME, and the test file
            names.
 
