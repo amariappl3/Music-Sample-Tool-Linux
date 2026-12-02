@@ -57,3 +57,75 @@ work".
 
 Read `tests/test_updates.py`. It follows the project's test
 convention and is run as part of `./ytmusic selfcheck`.
+
+cd ~/Documents/Programming/ytmusictool-linux
+
+python3 - <<'PYEOF'
+from pathlib import Path
+
+path = Path("docs/beginner-guide-updates.md")
+text = path.read_text(encoding="utf-8")
+
+marker = "## Appendix: How these patches were applied"
+
+appendix = """## Appendix: How these patches were applied
+
+This appendix records how the update feature landed in the Linux tree,
+because the first attempts lost several hours to a problem worth naming.
+
+### What did not work
+
+The feature was first sent as a series of `git format-patch` mailboxes
+(`Patch2_Linux.patch`, `Patch3_Linux.patch`, `Patch4_Linux.patch`),
+each a proper RFC 2822 message with `From:`, `Subject:`, `---`, a stat
+block and `diff --git` hunks. `git am --3way` was the intended applier.
+It failed every time, with three different messages:
+
+- `error: patch fragment without header at line N: @@ ...` — a second
+  `@@` hunk under a `diff --git` block that did not re-open the file.
+- `error: corrupt patch at line N` — `--3way` could not find the
+  `index <old>..<new> <mode>` line it needs to build a fake ancestor.
+- `fatal: previous rebase directory .git/rebase-apply still exists but
+  mbox given.` — the previous failed `git am` had not been cleared.
+
+Each one was fixable in isolation. Together they were a trap: a
+hand-built mailbox is fragile to copy, to line endings, to a missing
+blank line, and to a moving tree. `git am` is designed for patches a
+machine generated from a tree the applier has, not for a hand-assembled
+mailbox from a chat message.
+
+### What did work
+
+Three plain commands, repeated per file, each with a check after it:
+
+1. **`git mv OLD NEW`** for the renames
+   (`15.0.1_Linux.py` → `15.0.2_Linux.py`, `stress_15_0_1.py` →
+   `stress_15_0_2.py`, `test_15_0_1.py` → `test_15_0_2.py`). Git records
+   the rename; no diff header, no `similarity index`, no `rename from`
+   is typed.
+
+2. **`sed -i 's/old/new/' FILE`** for the one-line changes
+   (`__version__ = ...`, `_ENTRY_NAME = ...`, the three `ENTRY = PROJECT
+   / ...` lines, the test-file docstring). One line, one replacement, no
+   hunk header, no context line to keep in sync.
+
+3. **`python3 - <<'PYEOF' ... PYEOF`** for the multi-line block
+   insertions (`CHANGELOG.md` entry, `QUICK START.md` bullet, `README.md`
+   line, the new `docs/beginner-guide-updates.md`). The script reads the
+   file, checks whether the block is already present (idempotent), and
+   inserts it at a named anchor. Re-running is safe.
+
+For the code edits (the `services.py` splice, the `update_dialog.py` new
+file, the `main_window.py` splice), the same three steps applied: write
+the file with a heredoc, or find the anchor line and insert above or
+below it.
+
+### The three checks after every edit
+
+After each edit, run all three. They catch a different class of mistake,
+and skipping one is how the first few attempts went wrong:
+
+```bash
+python3 -m py_compile FILE           # syntax
+./ytmusic --version                  # imports work, launcher picks up new name
+./ytmusic gui &                      # the window loads the new code
