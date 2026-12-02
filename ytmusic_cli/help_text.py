@@ -1038,6 +1038,8 @@ THE COOKIE FOLDER
     checks that it opens to the same cookies, and only then overwrites and
     deletes the plain copy (one that fails is named and left as it was):
         {prog} cookies encrypt-old
+    Each profile gets its own new password, typed twice to confirm; nothing
+    is kept in memory afterwards.
     Saved profiles and logins need GPG (Linux: sudo apt install gnupg;
     Mac: brew install gnupg); the rest of the tool works without it.
 
