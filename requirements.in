@@ -7,7 +7,7 @@
 #   After upgrading something:         python tools/lock_dependencies.py
 ytmusicapi
 yt-dlp[default]
-# The window (`python 15.0.0_Linux.py gui`). Essentials is the part of Qt it uses
+# The window (`python 15.0.1_Linux.py gui`). Essentials is the part of Qt it uses
 # (widgets), without the large add-ons. The command line works without it.
 PySide6-Essentials
 # The AcoustID check of downloaded tracks (only used with an AcoustID key).

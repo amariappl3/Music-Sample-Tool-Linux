@@ -973,6 +973,9 @@ ALBUMS THAT HIDE TRACKS WHEN SIGNED OUT
     people should have admin rights on this computer.) An opened login
     lives only in your in-memory runtime folder and is deleted when its
     command (or its background download) is done.
+    Without that folder (over ssh or from cron, where $XDG_RUNTIME_DIR is
+    not set) a saved login is not opened: the command stops and says so,
+    and nothing is written to your home folder. Run it in a desktop session.
     Needs gpg (part of Ubuntu) and secret-tool:
         sudo apt install libsecret-tools
 
@@ -1281,7 +1284,7 @@ def _help_text(topic: Optional[str] = None) -> str:
     """The text of one help topic (default: overview), ready to show.
 
     "{version}" becomes the program version, "{prog}" in the text becomes the command name (constants.PROG): the
-    file name run with python, for example "python 15.0.0_Linux.py".
+    file name run with python, for example "python 15.0.1_Linux.py".
     and "{prog_file}" just the file name. The overview ends with the list
     of topics. Called by: _print_help(), services.help_text() (the window).
     """
