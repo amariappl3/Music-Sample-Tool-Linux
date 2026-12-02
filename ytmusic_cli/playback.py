@@ -584,7 +584,7 @@ class MpvSession:
     def playlist_count(self) -> int:
         """How many entries mpv's playlist has.
 
-        Called by: MpvSession._entry_index(), queue_remove().
+        Called by: MpvSession._entry_index().
         """
         count = self._get("playlist-count")
         return count if isinstance(count, int) else 0
@@ -600,7 +600,7 @@ class MpvSession:
         """Every playlist entry's link or file, in mpv's order (one question to mpv).
 
         An entry mpv describes oddly becomes "" (it then matches no queue entry).
-        Called by: queue_shuffle().
+        Called by: queue_shuffle(), queue_remove().
         """
         items = self._get("playlist")
         if not isinstance(items, list):

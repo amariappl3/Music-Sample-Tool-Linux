@@ -801,6 +801,7 @@ _DL_REPORTS_NAME = "download-reports.json"
 _DL_TRACE_NAME = "downloader.trace"            # the session's trace (YTMUSIC_TRACE=1 only)
 _DL_IDLE_EXIT = 600.0          # seconds with nothing to do before the session quits
 _DL_QUESTION_MAX_AGE = 21600.0 # an unanswered question is dropped after 6 hours
+_DL_MAX_UNSAVED_REPORTS = 50   # job reports kept in memory while the disk refuses them
 _DL_REQUEST_MAX = 4 * 1024 * 1024
 _DL_MAX_TRACKS = 1000
 _DL_MAX_QUESTIONS = 200

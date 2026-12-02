@@ -3,7 +3,6 @@
 Overview: Beginner Guide, chapter "ytmusic_cli/downloader_client.py".
 """
 
-import contextlib
 import json
 import os
 import socket
@@ -180,8 +179,12 @@ def _load_reports(keep_times: bool = False) -> list[dict[str, Any]]:
     return reports
 
 
-def _save_report(entry: dict[str, Any]) -> None:
-    """Add results to the job's report, keeping the newest _DL_MAX_REPORTS jobs.
+def _save_report(entry: dict[str, Any]) -> bool:
+    """Add results to the job's report, keeping the newest _DL_MAX_REPORTS jobs. True when saved.
+
+    A report that cannot be saved (a full disk, a folder that changed owner)
+    returns False and leaves a trace line; it no longer vanishes without a
+    word. DownloaderSession._report keeps such a report and tries again.
 
     There is ONE report per job: an answered question adds its result to
     the report of the job it came from (numbers are added up, failures and
@@ -190,21 +193,26 @@ def _save_report(entry: dict[str, Any]) -> None:
     notes and failures are dropped on every save (_load_reports).
     Called by: DownloaderSession._report().
     """
-    with contextlib.suppress(YTMusicWrapperError, OSError):
+    try:
         path = _dl_file(_DL_REPORTS_NAME)
         with _file_lock(path.with_name(path.name + ".lock")):
             reports = _load_reports(keep_times=True)
             old = next((r for r in reports if r["job"] == entry["job"]), None)
+            merged = dict(entry)                  # `entry` itself stays as the caller made it, for a retry
             if old is not None:
                 reports.remove(old)
                 for key in ("tracks", "ok", "parked", "answered", "auto"):
-                    entry[key] = old[key] + entry[key]
-                entry["label"] = entry["label"] or old["label"]
-                entry["notes"] = old["notes"] + entry["notes"]
-                entry["failed"] = old["failed"] + entry["failed"]
+                    merged[key] = old[key] + entry[key]
+                merged["label"] = entry["label"] or old["label"]
+                merged["notes"] = old["notes"] + entry["notes"]
+                merged["failed"] = old["failed"] + entry["failed"]
             cutoff = int(time.time()) - int(_DL_NOTE_LIFETIME)
-            reports = [_drop_expired(r, cutoff) for r in (reports + [entry])[-_DL_MAX_REPORTS:]]
+            reports = [_drop_expired(r, cutoff) for r in (reports + [merged])[-_DL_MAX_REPORTS:]]
             _atomic_write_private(path, json.dumps(reports).encode("utf-8"))
+    except (YTMusicWrapperError, OSError) as exc:
+        _trace("_save_report", f"the report of job {entry.get('job')} could not be saved: {type(exc).__name__}")
+        return False
+    return True
 
 
 # ---- talking to the session -------------------------------------------------
