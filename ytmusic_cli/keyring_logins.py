@@ -413,7 +413,7 @@ def _ask_new_password() -> str:
 def _seal_cookie_profile(data: bytes) -> bytes:
     """Encrypt an imported cookie profile with the shared session password.
 
-    Called by: _cookies_import() (cookies_command).
+    Called by: _cookies_import() and _encrypt_old_profile() (cookies_command).
     """
     password = _ask_new_password()
     result = _gpg(["--symmetric", "--armor", "--cipher-algo", "AES256", "--s2k-mode", "3",
@@ -499,7 +499,8 @@ def _gpg(arguments: list[str], data: bytes, password: str,
     --no-symkey-cache         gpg-agent does NOT remember it here; only
                               _agent_hold_password() hands it over, and only
                               with `cookies keep on`, after it proved correct
-    Called by: _save_keyring_login(), _unlock_keyring_login(), _keep_self_test().
+    Called by: _seal_cookie_profile(), _open_cookie_profile(), _save_keyring_login(),
+    _unlock_keyring_login(), _keep_self_test().
     """
     base = _gpg_base(_tool_gnupg_home(home))
     read_end, write_end = os.pipe()
@@ -600,8 +601,9 @@ def _agent_hold_password(salt: str, password: str, home: Optional[Path] = None) 
     """Hand a password that has just opened a saved login to our gpg-agent for _KEEP_SECONDS.
 
     gpg-agent drops it after 15 minutes (max-cache-ttl), when it is stopped
-    (`cookies keep off`, `cookies logout`), or when you log out. A failure is
-    reported, never hidden: the password is then asked again next time.
+    (`cookies keep off`, `cookies logout`), or when you log out. A failure
+    returns False, and the password is then asked again next time. Normal use prints
+    a note; the keep self-test reports its own steps.
     Called by: _unlock_keyring_login(), _keep_self_test().
     """
     if not re.fullmatch(r"[0-9A-F]{16}", salt):
