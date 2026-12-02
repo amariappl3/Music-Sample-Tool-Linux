@@ -10,18 +10,12 @@ import os
 import random
 import re
 import socket
-import sys
 import tempfile
 import threading
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Optional
-
-try:
-    import fcntl
-except ImportError:  # pragma: no cover - only on non-POSIX systems
-    sys.exit("This tool needs Linux or macOS ('fcntl' is unavailable here).")
 
 from .constants import (
     _AUDIO_EXTS, _CONTROL_RE, _DEFAULT_LIBRARY, _INDEX_NAME, _LAST_SEARCH_NAME,
@@ -37,6 +31,12 @@ from .hardening import (
 )
 from .models import QueueEntry, SearchResult
 from .ui import get_ui
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - only on non-POSIX systems
+    # An error the tool can show, not sys.exit(): importing this module must never end the program by itself.
+    raise YTMusicWrapperError("This tool needs Linux or macOS ('fcntl' is unavailable here).") from None
 
 
 # ============================================================================
