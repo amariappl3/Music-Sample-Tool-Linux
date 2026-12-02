@@ -328,3 +328,69 @@ def check(repo_dir: Path,
         reason = "working tree has uncommitted changes; commit or stash before updating."
     elif latest is None:
         reason = "could not reach the remote to read its version."
+        
+    return UpdateStatus(repo_dir, current, latest, behind, branch, dirty,
+                        reason, tuple(lines))
+
+
+def apply_update(status: UpdateStatus, *,
+                 log: Callable[[str], None] = print,
+                 dry_run: bool = False) -> int:
+    """Apply the update described by `status`. Returns 0 ok, 2 blocked, 3 failed.
+
+    The caller has already confirmed with the user (a dialog in the GUI,
+    a prompt in the CLI). Nothing here prompts: a library that prompts
+    cannot be tested.
+    Called by: cli._cmd_update(), services.apply_update().
+    """
+    if status.blocked_reason is not None:
+        log(f"cannot update: {status.blocked_reason}")
+        return 2
+    if status.latest is None:
+        log("cannot update: the remote version is unknown.")
+        return 2
+    if not status.behind:
+        log(f"already up to date ({status.current}).")
+        return 0
+
+    log(f"updating {status.current} -> {status.latest}")
+    if dry_run:
+        log("dry run: would run `git pull --ff-only` then `python3 install.py`.")
+        return 0
+
+    # Re-run the gates immediately before mutating: the tree could have
+    # changed since check() (TOCTOU).
+    try:
+        _check_not_root()
+        _check_repo_permissions(status.repo_dir)
+        branch, dirty = _git_state(status.repo_dir, log)
+        if branch != EXPECTED_BRANCH:
+            raise UpdateBlocked(f"branch changed to {branch!r}")
+        if dirty:
+            raise UpdateBlocked("working tree became dirty during the update")
+    except UpdateBlocked as exc:
+        log(f"refusing to update: {exc}")
+        return 2
+
+    try:
+        pull_rc = _git(["pull", "--ff-only", REMOTE, EXPECTED_BRANCH],
+                       cwd=status.repo_dir, timeout=PULL_TIMEOUT, log=log)
+        if pull_rc != 0:
+            raise UpdateFailed(f"git pull exited {pull_rc}")
+        after = read_local_version()
+        if after != status.latest:
+            raise UpdateFailed(
+                f"after pull, local version is {after}, expected {status.latest}; "
+                "refusing to run the installer on unexpected code."
+            )
+        install_rc = _run([sys.executable, "install.py"],
+                          cwd=status.repo_dir, timeout=INSTALL_TIMEOUT, log=log)
+        if install_rc != 0:
+            raise UpdateFailed(f"install.py exited {install_rc}")
+    except UpdateFailed as exc:
+        log(f"update failed: {exc}")
+        log("the git tree may be partly updated; run `git status` before retrying.")
+        return 3
+
+    log(f"updated to {status.latest}. Restart the app to use it.")
+    return 0
