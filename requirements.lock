@@ -1,9 +1,8 @@
 # requirements.lock: exact versions and file hashes of every library this tool runs.
 # Written by tools/lock_dependencies.py from requirements.in. Do not edit by hand:
 # run that tool again after upgrading a library.
-# Made 2026-11-24 16:17 with Python 3.14.4 on Linux x86_64.
+# Made 2026-12-01 19:23 with Python 3.14.6 on Linux x86_64.
 # Install exactly this:  pip install --require-hashes -r requirements.lock
-# pyacoustid and the libraries it runs added 2026-11-26 (Linux x86_64 wheels, same format).
 
 audioop-lts==0.2.2 \
     --hash=sha256:51c916108c56aa6e426ce611946f901badac950ee2ddaf302b7ed35d9958970d
