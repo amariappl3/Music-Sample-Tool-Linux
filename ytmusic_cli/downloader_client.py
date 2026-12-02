@@ -20,7 +20,7 @@ from .constants import (
     _TRUSTED_NOTIFY, YTMusicWrapperError,
 )
 from .hardening import (
-    _clamp_text, _peer_credentials_ok,
+    _clamp_text, _peer_credentials_ok, _reap_child,
     _resolve_tool, _safe_json_load, _trace,
 )
 from .storage import _file_lock
@@ -283,12 +283,12 @@ def _dl_start_session() -> Optional[socket.socket]:
             return sock
         _trace("_dl_start_session", "no session is running: starting one")
         try:
-            subprocess.Popen(
-                [sys.executable, str(_entry_script()), "_downloader"],
+            _reap_child(subprocess.Popen(
+                [sys.executable, "-P", str(_entry_script()), "_downloader"],
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL, cwd=str(lock_path.parent),
                 start_new_session=True, close_fds=True,
-            )
+            ))
         except OSError:
             _trace("_dl_start_session", "the session could not be started")
             return None

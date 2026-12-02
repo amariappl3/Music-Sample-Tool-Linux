@@ -10,12 +10,15 @@ import functools
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
 import stat
 import struct
+import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import parse_qs, urlparse
@@ -499,6 +502,20 @@ def _new_staging_dir(library_root: Path) -> Path:
     return Path(tempfile.mkdtemp(prefix=".yt-staging-", dir=str(library_root)))
 
 
+def _unpredictable_sibling(path: Path, tag: str) -> Path:
+    """A name beside `path` that nobody can guess: <name>.<12 random hex>.<tag><extension>.
+
+    ffmpeg writes its result to a new file and the result then replaces the
+    original. A fixed name (Song.retag.m4a) let another account that can write
+    into a shared library plant a link under that name and have ffmpeg follow
+    it. Nobody can plant a link at a name that is only chosen at this moment.
+    The name still ends in .<tag>.<extension>, so the start-up sweep that deletes
+    unfinished copies (*.retag.*) still finds a leftover.
+    Called by: tagging._retag_existing(), note_copies._write_comment().
+    """
+    return path.with_name(f"{path.stem}.{secrets.token_hex(6)}.{tag}{path.suffix}")
+
+
 def _ensure_not_symlink(path: Path, description: str) -> None:
     """Raise if `path` is a symlink, so we never write through a planted link.
 
@@ -596,6 +613,20 @@ def _ensure_private_dir(path: Path) -> Path:
 
 
 @functools.lru_cache(maxsize=1)
+def _reap_child(proc: "subprocess.Popen[Any]") -> None:
+    """Collect `proc`'s exit in a background thread, so it never stays <defunct> (a zombie) while we run on.
+
+    A child nobody waits for stays in the process table after it ends until the
+    program that started it exits. A command ends quickly, but the window runs for
+    days, and every background downloader, look-ahead helper or mpv it started
+    would pile up. The thread only sleeps in waitpid; it ends with the child, and
+    never keeps the program from exiting (daemon).
+    Called by: downloader_client._dl_start_session(), playback._spawn_prefetcher(),
+    MpvSession._open_persistent_now().
+    """
+    threading.Thread(target=proc.wait, name="child-reaper", daemon=True).start()
+
+
 def _private_dir_at(cand: Path) -> Optional[Path]:
     """Make `cand` (0700) if needed and return it when it is a real folder of ours, else None.
 

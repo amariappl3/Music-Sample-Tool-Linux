@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""tests/test_15_0_1.py: the fixes of 15.0.1 (the code review's findings).
+"""tests/test_14_review_fixes.py: the fixes of 15.0.1 (the code review's findings).
 
-Run:  python3 tests/test_15_0_1.py
+Run:  python3 tests/test_14_review_fixes.py
 Every test uses throw-away folders for HOME, the runtime folder and the
 config, so your real settings, logins and library are never touched.
 
@@ -11,6 +11,9 @@ config, so your real settings, logins and library are never touched.
 3. B4  a job report that cannot be saved is kept, retried, and shown by `download --status`.
 4. B5  Play queue refreshes targets without erasing an entry added at the same time.
 5. B6  `queue remove` edits mpv's playlist only when it holds exactly the queue it removed from.
+6. S5  two downloads of one title that finish together never replace each other.
+7. B7-B11  children are reaped, descriptors closed, the tracker's errors wrapped, the
+       opened-login list safe across threads, a job that raises SystemExit does not leave the window busy.
 """
 
 import contextlib
@@ -362,6 +365,215 @@ check("mpv holds fewer tracks: not touched", not result.synced and fake.removed 
 result, fake = run_remove([link(1), link(2), "https://music.youtube.com/watch?v=Other000001"])
 check("mpv holds another track in place of one: not touched", not result.synced and fake.removed == [])
 check("the stored queue is changed in every case", result.total == 2)
+
+
+# ---------------------------------------------------------------- 6. S5
+print("6. two downloads of the same title at the same moment")
+from ytmusic_cli import download  # noqa: E402
+
+library = SCRATCH / "dl-library"
+(library / "Artist" / "Album").mkdir(parents=True)
+results: list = []
+errors: list = []
+barrier = threading.Barrier(12)
+
+
+def finish(n: int) -> None:
+    """One download finishing: its file waits in its own staging folder, then moves into the album folder."""
+    stage = SCRATCH / f"stage-{n}"
+    stage.mkdir()
+    src = stage / "Song.m4a"
+    src.write_bytes(f"track {n}".encode())
+    barrier.wait()
+    try:
+        results.append(download._move_into_category(src, library / "Artist" / "Album", library))
+    except Exception as exc:  # noqa: BLE001 - the test reports it
+        errors.append(exc)
+
+
+threads = [threading.Thread(target=finish, args=(n,)) for n in range(12)]
+for t in threads:
+    t.start()
+for t in threads:
+    t.join(60)
+files = sorted((library / "Artist" / "Album").iterdir())
+check("12 downloads of the same title at once: no error", not errors, str(errors[:1]))
+check("... 12 different files (before: some replaced others)", len(files) == 12 and len(set(results)) == 12,
+      f"{len(files)} files, {len(set(results))} names")
+check("... and every download's own content is there", sorted(f.read_bytes() for f in files)
+      == sorted(f"track {n}".encode() for n in range(12)))
+check("... no empty placeholder is left", all(f.stat().st_size > 0 for f in files))
+lone = SCRATCH / "lone"
+lone.mkdir()
+(lone / "Song.m4a").write_bytes(b"x")
+there = download._move_into_category(lone / "Song.m4a", library / "Artist" / "Album2", library)
+check("a first download keeps its plain name", there.name == "Song.m4a" and there.read_bytes() == b"x")
+
+# ---------------------------------------------------------------- 7. B7-B11
+print("7. reaping, descriptors, the tracker, the opened-login list, SystemExit in a job")
+import socket  # noqa: E402
+
+from ytmusic_cli import hardening, keyring_logins, storage, ytmusic_api  # noqa: E402
+from ytmusic_cli.playback import MpvSession  # noqa: E402
+
+child = subprocess.Popen([sys.executable, "-c", "pass"])
+hardening._reap_child(child)
+deadline = time.monotonic() + 15
+while Path(f"/proc/{child.pid}").exists() and time.monotonic() < deadline:
+    time.sleep(0.05)
+check("B7 a child nobody waits for is collected by the reaper (no <defunct> left)",
+      not Path(f"/proc/{child.pid}").exists())
+
+read_end, write_end = os.pipe()
+pipe = os.fdopen(read_end, "rb")
+os.close(write_end)
+session = MpvSession(None, None, pipe)
+session.close()
+check("B8 closing an mpv session also closes mpv's stderr pipe (before: one descriptor leaked per mpv)",
+      pipe.closed and session._stderr_pipe is None)
+
+closed_by_us: list[bool] = []
+real_socket = socket.socket
+
+
+class Watching(real_socket):
+    """A socket that notes whether it was closed on purpose."""
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.flag = False
+        closed_by_us.append(False)
+        self.slot = len(closed_by_us) - 1
+
+    def close(self):
+        """Close and remember."""
+        closed_by_us[self.slot] = True
+        super().close()
+
+
+root4 = SCRATCH / "queue-root4"
+root4.mkdir()
+q4 = PersistentQueue(root4)
+q4.add([remote(1)])
+q4.set_session_id("old-session")
+real_last = storage._read_last_socket
+storage._read_last_socket = lambda: SCRATCH / "no-such-mpv.sock"
+socket.socket = Watching
+try:
+    q4.reconcile_on_startup()
+finally:
+    socket.socket = real_socket
+    storage._read_last_socket = real_last
+check("B8 the probe socket for a dead mpv is closed even though connect failed",
+      closed_by_us == [True] and q4.session_id() is None, str(closed_by_us))
+
+
+class FakeTracker:
+    """A tracker whose bookkeeping breaks in an unexpected way."""
+
+    class SafetyBufferBreachedException(Exception):
+        """Never raised here."""
+
+    class QuotaExceededException(Exception):
+        """Never raised here."""
+
+    aborted = 0
+
+    @staticmethod
+    def record_endpoint_call(key):
+        """The tracker's database cannot be written."""
+        raise OSError(errno.EIO, "I/O error")
+
+    @classmethod
+    def abort_endpoint_call(cls, key):
+        """Counts aborts."""
+        cls.aborted += 1
+
+
+client = object.__new__(ytmusic_api.YouTubeMusic)
+client._yt_tracker = FakeTracker
+client._use_tracker = True
+message = refused(lambda: client._call(lambda: "never called", "search.list"))
+check("B9 an unexpected tracker error comes out as a YTMusicWrapperError that names the cause and the way out",
+      "OSError" in message and "--no-tracker" in message and "call not made" in message, message)
+check("... and nothing is aborted that was never reserved", FakeTracker.aborted == 0)
+
+from ytmusic_cli import constants  # noqa: E402
+
+real_here = constants._HERE
+broken = SCRATCH / "broken-project"
+(broken / "Subprocesses").mkdir(parents=True, mode=0o755)
+(broken / "Subprocesses" / "yt_tracker.py").write_text("def record_endpoint_call(key): pass\n", encoding="utf-8")
+constants._HERE = broken
+try:
+    constants._tracker.cache_clear()
+    loaded = constants._load_tracker()
+finally:
+    constants._HERE = real_here
+    constants._tracker.cache_clear()
+    sys.modules.pop("yt_tracker", None)
+check("B9 a tracker file without the names the client uses is not loaded (untracked, with a warning)", loaded is None)
+
+# B10: many threads add and delete opened-login files at the same moment
+unlocked = keyring_logins._unlocked_dir()
+failures: list = []
+
+
+def churn(n: int) -> None:
+    """Open and delete login files, and sweep, from one thread."""
+    try:
+        for i in range(25):
+            path = unlocked / f"use-{n:04x}{i:012x}.txt"
+            path.write_bytes(b"x")
+            keyring_logins._track_unlocked(path)
+            if i % 3 == 0:
+                keyring_logins._delete_unlocked_copy(str(path))
+            elif i % 5 == 0:
+                keyring_logins._delete_unlocked_copies()
+    except BaseException as exc:  # noqa: BLE001 - the test reports it
+        failures.append(repr(exc))
+
+
+threads = [threading.Thread(target=churn, args=(n,)) for n in range(10)]
+for t in threads:
+    t.start()
+for t in threads:
+    t.join(60)
+keyring_logins._delete_unlocked_copies()
+check("B10 ten threads opening and deleting login files together: no error", not failures, str(failures[:2]))
+check("... and nothing is left in the list or on disk",
+      not keyring_logins._UNLOCKED_COPIES and not [p for p in unlocked.iterdir() if p.name.startswith("use-")])
+
+# B11: a job that raises SystemExit must not leave the window busy
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+try:
+    from PySide6.QtCore import QCoreApplication
+    from ytmusic_gui.workers import JobRunner
+except ImportError:
+    print("  SKIP  B11 (PySide6 is not installed)")
+else:
+    app = QCoreApplication.instance() or QCoreApplication([])
+    runner = JobRunner("test")
+    outcomes: list = []
+    problems: list = []
+    runner.problem.connect(lambda text, bug: problems.append((text, bug)))
+
+    def exits():
+        """A shared helper that calls sys.exit()."""
+        raise SystemExit(3)
+
+    runner.submit(exits, lambda v: outcomes.append(("done", v)), lambda m, bug: outcomes.append(("error", m, bug)), "Exits")
+    runner.submit(lambda: "second", lambda v: outcomes.append(("done", v)), None, "Next")
+    end = time.monotonic() + 15
+    while (runner.busy or len(outcomes) < 2) and time.monotonic() < end:
+        app.processEvents()
+        time.sleep(0.01)
+    check("B11 a job that raises SystemExit is reported as a bug, and the next job still runs",
+          len(outcomes) == 2 and outcomes[0][0] == "error" and outcomes[0][2] is True and outcomes[1] == ("done", "second"),
+          str(outcomes))
+    check("... and the window is not left busy", not runner.busy)
+    runner.stop()
+    check("B10 wait_stopped: the thread ends after stop()", runner.wait_stopped(5.0) is True)
 
 print(f"\n{'FAILED: ' + str(FAILURES) if FAILURES else 'all passed'}")
 with contextlib.suppress(OSError):

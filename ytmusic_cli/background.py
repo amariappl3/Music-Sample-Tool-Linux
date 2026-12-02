@@ -239,6 +239,8 @@ class DownloaderSession:
         saved_logins           "same problem" key -> the login sent with a saved
                                "login" answer (kept until the session ends)
         resolving              the question thread 3 is carrying out now
+        unsaved_reports        job reports that could not be written to disk yet;
+                               each later report retries them (at most _DL_MAX_UNSAVED_REPORTS)
 
     Made by: _downloader_main().
     """

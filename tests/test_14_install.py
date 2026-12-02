@@ -212,13 +212,13 @@ def main() -> int:
     (pkg / "ytmusic").chmod(0o755)
     fake_python(pkg / ".venv" / "bin" / "python")
     done = run(["sh", str(pkg / "ytmusic"), "search", "daft punk"], pkg)
-    check("7a commands reach the environment's Python with the entry file",
-          f"PY {pkg / entry_name} search daft punk" in done.stdout, done.stdout + done.stderr)
+    check("7a commands reach the environment's Python with the entry file (and -P: the folder is not put first on the search path)",
+          f"PY -P {pkg / entry_name} search daft punk" in done.stdout, done.stdout + done.stderr)
     check("7b hints show ./ytmusic", "PROG=./ytmusic" in done.stdout, done.stdout)
     outside = make_temp_folder("ytm-elsewhere-")
     done = run(["sh", str(pkg / "ytmusic"), "queue", "list"], outside)
     check("7c the launcher runs from any folder and keeps the caller's folder",
-          done.returncode == 0 and f"PY {pkg / entry_name} queue list" in done.stdout, done.stderr)
+          done.returncode == 0 and f"PY -P {pkg / entry_name} queue list" in done.stdout, done.stderr)
     done = run(["sh", str(pkg / "ytmusic"), "--version"], pkg)
     check("7d arguments with spaces and dashes pass through unchanged",
           "PY " in done.stdout and done.stdout.count("--version") == 1, done.stdout)
@@ -230,6 +230,7 @@ def main() -> int:
             "ytmusic": launcher_src,
             entry_name: "print('entry')\n",
             ".venv/bin/python": "",
+            ".venv/pyvenv.cfg": "home = /usr/bin\n",
         })
         (case / "ytmusic").chmod(0o755)
         fake_python(case / ".venv" / "bin" / "python")
@@ -241,6 +242,37 @@ def main() -> int:
     permission_case("7e a folder writable by others is refused", "", 0o777)
     permission_case("7f a world-writable entry file is refused", entry_name, 0o666)
     permission_case("7g a world-writable .venv is refused", ".venv", 0o777)
+    permission_case("7h a world-writable .venv/pyvenv.cfg (it names the Python the environment starts) is refused",
+                    ".venv/pyvenv.cfg", 0o666)
+
+    # 7i. a file planted beside the entry file is never imported by the launcher's Python (-P)
+    plant = make_folder({"ytmusic": launcher_src})
+    shutil.copytree(PROJECT / "ytmusic_cli", plant / "ytmusic_cli", ignore=shutil.ignore_patterns("__pycache__"))
+    if (PROJECT / "ytmusic_gui").is_dir():
+        shutil.copytree(PROJECT / "ytmusic_gui", plant / "ytmusic_gui", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy2(PROJECT / entry_name, plant / entry_name)
+    marker = plant / "planted-ran.txt"
+    (plant / "pathlib.py").write_text(f"open({str(marker)!r}, 'w').write('planted code ran')\n"
+                                      "raise ImportError('planted')\n", encoding="utf-8")
+    for member in (plant / "ytmusic_cli", plant / "ytmusic_gui"):
+        if member.is_dir():
+            for path in (member, *member.rglob("*")):
+                path.chmod(0o755 if path.is_dir() else 0o644)
+    shutil.rmtree(plant / "ytmusic_cli" / "__pycache__", ignore_errors=True)
+    for command, label in (([sys.executable, "-P", str(plant / entry_name), "--version"], "with -P"),
+                           ([sys.executable, str(plant / entry_name), "--version"], "without -P")):
+        marker.unlink(missing_ok=True)
+        done = subprocess.run(command, cwd=str(plant), capture_output=True, text=True, timeout=120,
+                              stdin=subprocess.DEVNULL, env=dict(os.environ, YTMUSIC_NO_COLOR="1"))
+        if label == "with -P":
+            check("7i with -P a pathlib.py planted beside the entry file is not imported, and --version works",
+                  not marker.exists() and done.returncode == 0, f"{marker.exists()} exit {done.returncode} {done.stderr[-200:]}")
+        else:
+            check("7j (the proof it matters) without -P the same planted file IS imported",
+                  marker.exists() or done.returncode != 0, "the planted file was not used; the test proves nothing")
+    entry_source = (PROJECT / entry_name).read_text(encoding="utf-8")
+    check("7k the entry file adds its folder at the END of the search path, never first",
+          "sys.path.append(str(_PROJECT))" in entry_source and "sys.path.insert(0, str(_PROJECT))" not in entry_source)
 
     # 8. missing setup and bad packages
     bare = make_folder({"ytmusic": launcher_src, entry_name: "x\n"})

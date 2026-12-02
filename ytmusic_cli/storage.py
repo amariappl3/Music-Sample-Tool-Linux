@@ -1156,10 +1156,9 @@ class PersistentQueue:
             alive = False
             if sock_path is not None:
                 try:
-                    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                    s.settimeout(0.5)
-                    s.connect(str(sock_path))
-                    s.close()
+                    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:   # closed even when connect fails
+                        s.settimeout(0.5)
+                        s.connect(str(sock_path))
                     alive = True
                 except OSError:
                     alive = False
