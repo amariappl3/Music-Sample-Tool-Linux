@@ -185,11 +185,13 @@ def _encrypt_old_profile(folder: Path, name: str) -> None:
     data = _read_small_file(Path(source), _COOKIE_MAX_BYTES, require_owner=True)
     if data is None:
         raise YTMusicWrapperError("it could not be read")
-    from .keyring_logins import _open_cookie_profile, _seal_cookie_profile
-    sealed = _seal_cookie_profile(data)
-    if _open_cookie_profile(sealed) != data:
-        raise YTMusicWrapperError("the encrypted copy did not open to the same cookies")
-    _atomic_write_private(dest, sealed)
+    from .keyring_logins import _hold_typed_password, _open_cookie_profile, _seal_cookie_profile
+    # One password for this profile's seal and its check-open; each profile asks for its own, and none is kept.
+    with _hold_typed_password():
+        sealed = _seal_cookie_profile(data)
+        if _open_cookie_profile(sealed) != data:
+            raise YTMusicWrapperError("the encrypted copy did not open to the same cookies")
+        _atomic_write_private(dest, sealed)
     _wipe_and_delete(plain)
 
 
