@@ -302,6 +302,54 @@ def main() -> int:
           found is not None and tuple(int(x) for x in found.groups()) == install.MIN_MPV,
           str(found and found.groups()))
 
+    # 13. only the Python and CPU the lock file was built for (15.0.1): found before anything is created
+    import types
+    real_sys, real_which = install.sys, install.shutil.which
+    asked: list[str] = []
+    try:
+        install.sys = types.SimpleNamespace(version_info=(3, 15, 0), executable="/usr/bin/python3.15")
+        install.shutil.which = lambda name: asked.append(name) or f"/opt/{name}"
+        found_py = install.find_python()
+        check("13a Python 3.15 running: the search asks for python3.14 only (and never takes 3.15)",
+              asked == ["python3.14"] and found_py == "/opt/python3.14", f"{asked} {found_py}")
+        install.shutil.which = lambda name: None
+        check("13b no python3.14 on the computer: nothing is found", install.find_python() is None)
+        install.sys = types.SimpleNamespace(version_info=(3, 14, 2), executable="/usr/bin/python3.14")
+        check("13c the running Python 3.14 is used", install.find_python() == "/usr/bin/python3.14")
+        install.sys = types.SimpleNamespace(version_info=(3, 13, 9), executable="/usr/bin/python3.13")
+        check("13d an older running Python is not used", install.find_python() is None)
+    finally:
+        install.sys, install.shutil.which = real_sys, real_which
+    check("13e Linux: x86_64 passes, in any letter case", install.cpu_problem("linux", "x86_64") is None
+          and install.cpu_problem("linux", "AMD64") is None)
+    arm = install.cpu_problem("linux", "aarch64")
+    check("13f Linux: another processor is refused with a sentence that names it", bool(arm) and "aarch64" in arm, str(arm))
+    check("13g macOS: the processor is not checked (Apple silicon and Intel)",
+          install.cpu_problem("macos", "arm64") is None and install.cpu_problem("macos", "x86_64") is None)
+    fake_env = Path(tempfile.mkdtemp(prefix="ytm-venv-"))
+    commands: list[list[str]] = []
+    real_venv, real_run = install.VENV, install.run_streamed
+    try:
+        install.VENV = fake_env
+        for minor, expect_refused in ((15, True), (13, True), (14, False)):
+            fake = fake_env / "bin" / "python"
+            fake.parent.mkdir(parents=True, exist_ok=True)
+            fake.write_text(f'#!/bin/sh\necho "3 {minor}"\n', encoding="utf-8")
+            fake.chmod(0o755)
+            commands.clear()
+            install.run_streamed = lambda command, cwd, _c=commands: _c.append(list(command)) or 0
+            code = install.build_environment("/usr/bin/python3.14", "linux", PROJECT / "requirements.lock", False)
+            check(f"13h an existing .venv built with Python 3.{minor} is "
+                  f"{'refused, and nothing is installed' if expect_refused else 'reused'}",
+                  (code != 0 and not commands) if expect_refused else code == 0)
+        pip_calls = [" ".join(c) for c in commands]
+        check("13i the install runs the hash-checked install only: pip is never upgraded",
+              len(pip_calls) == 1 and "--require-hashes" in pip_calls[0]
+              and not any("--upgrade" in call for call in pip_calls), str(pip_calls))
+    finally:
+        install.VENV, install.run_streamed = real_venv, real_run
+        shutil.rmtree(fake_env, ignore_errors=True)
+
     for folder in (pkg, outside, bare, dup, folder, missing_tests, one, two, none, lock_dir):
         if folder.name.startswith("ytm-") and folder.exists():
             shutil.rmtree(folder, ignore_errors=True)
