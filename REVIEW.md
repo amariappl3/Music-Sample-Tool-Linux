@@ -1,226 +1,242 @@
-# Code review: YTMusic Tool 14.4.9 (Linux copy)
+# Code review: YTMusic Tool 15.0.0 (Linux copy)
 
-Date: 2026-12-01. Commit reviewed: `0dd5191`. The review was read-only: no project file was changed, and nothing was installed or run.
+Date: 2026-12-01. Commit reviewed: `8266fa9`. The previous review covered 14.4.9 at `0dd5191`; there are 14 commits since then (58 files, +4457/−783), and git history keeps the old REVIEW.md.
 
-**How it was done.** Three reviews ran in parallel: security, code correctness, and architecture. Each finding marked **verified** was checked against the source after the three reports came back. Findings marked **plausible** are probably right, but the code path wasn't followed all the way. One reported item was dropped: an unguarded tracker abort in `ytmusic_api.py`'s `finally`. The commit path sets `reserved = False`, so that abort cannot fire on success.
+The review was read-only. No project file except this one was changed, and nothing was installed. Three reviews ran in parallel: security, code correctness, and architecture. Findings marked **verified** were checked against the source after the reports came back. Findings marked **plausible** are probably right, but the full code path wasn't followed.
 
 **Checks requested but not run:**
 
 | Check | Status |
 |---|---|
-| `ruff check .` | Skipped: ruff isn't installed (it's in `requirements-dev.in`, which is not installed by default) |
+| `ruff check .` | Skipped: ruff isn't installed (it's in `requirements-dev.in`, not in a normal install) |
 | `mypy .` | Skipped: mypy isn't installed |
-| `pytest -q` | Skipped: pytest isn't installed, and the project doesn't use it. Tests are standalone scripts (`python tests/test_14_*.py`) |
-| Running the test scripts | Not done: there is no `.venv`, the project needs Python 3.14 and this machine has 3.12, and the project's dependencies aren't installed |
+| `pytest -q` | Skipped: pytest isn't installed, and the project doesn't use it. Tests are standalone scripts run by `tests/stress_15_0_0.py` |
+| Running the test scripts | Not done: there is no `.venv`, the project needs Python 3.14 and this machine has 3.12, and the dependencies aren't installed |
 
-**Overall.** The security posture is strong for a personal tool:
-- No `shell=True` anywhere.
-- Owner and mode checks on the program, its sockets and its secrets.
-- SO_PEERCRED on IPC.
-- mpv links limited to an allow-list.
-- JSON as the only deserialization.
-- Safe zip import.
-- `.desktop` values validated.
+The type-hint count below came from parsing the code with Python's `ast` module. Nothing was imported or run.
 
-Type-hint coverage is very high: about 98% of `ytmusic_cli` functions and 100% of `ytmusic_gui`, `tools` and `install.py`. The main weaknesses are:
-- concurrency edge cases in queue and downloader state
-- unreaped child processes in the long-running GUI
-- an install and lock pipeline that is less strict than it looks
-- an inverted layering between the "shared core" and the CLI commands
+**Overall.** The new Convert feature is careful work:
+- ffmpeg and ffprobe are fixed binaries run with no shell. Paths are passed as `file:` with `-protocol_whitelist file`, and option values come from tables.
+- Results are placed with hard links, so nothing is overwritten.
+- A per-file `flock` plus a stat re-check guards each file.
+- The original is deleted only after the codec, length and unchanged-source checks.
+
+Play-adds-to-queue uses the locked `PersistentQueue.insert`. However, **none of the 14.4.9 findings has been fixed.** Every security bug (S1–S6), every correctness bug (B1–B12) and every maintainability point is still in the code at HEAD. The new bugs are mostly at the edges of Convert: symlinked paths, errors after the file is placed, stopping a run, and drives without hard links. One older design problem became a real bug once Convert started saving settings: a damaged settings file is quietly replaced by an empty one.
 
 ---
 
 ## 1. Bugs and security issues
 
-### Security
+### 1a. New in 15.0.0
 
-**S1. Medium: decrypted cookie profiles can be left on disk in plaintext.** Verified.
-`ytmusic_cli/cookie_files.py:689` (`run-<hex>.txt`), `cookie_files.py:640-648`, `ytmusic_cli/hardening.py:587-592`.
-- `_private_state_dir()` prefers `$XDG_RUNTIME_DIR` (tmpfs), but when that is unset it falls back to `~/.cache/ytmusic-cli`, which is on disk.
-- Keyring logins refuse that case ("never written to disk"), but gpg cookie profiles are decrypted into it anyway.
-- Cleanup is only a `finally` block, and nothing sweeps old `cookies/run-*.txt` files.
+**C1. Replace mode deletes the original but leaves the library index and queue pointing at it when the path goes through a symlink.** Verified.
+- `find_audio_files` builds paths with `os.path.abspath`, which doesn't resolve links (`ytmusic_cli/convert.py:249`).
+- `library_root_from_arg` uses `.resolve()` (`ytmusic_cli/storage.py:277`).
+- `_follow_in_library` calls `old.relative_to(library_root)` inside `contextlib.suppress(ValueError, OSError)` (`convert.py:492-495`).
 
-What breaks: you run `download --wait` over SSH or from cron, so there is no runtime dir. The process is OOM-killed or gets SIGKILL. The full YouTube session cookies then sit in plaintext in `~/.cache` indefinitely and end up in home backups. That undoes the gpg encryption.
+Failure: `~/Music` is a symlink to `/data/Music`, and you run `convert ~/Music/YTMusic/x.flac --format mp3 --replace`. `relative_to` raises `ValueError`, which is suppressed, so the index and queue are not updated. Then `os.unlink(source)` (`convert.py:650`) deletes the original. Both now point at a missing file, and nothing reports it. `repoint`/`retarget` also compare exact strings (`storage.py:663,997`). Fix: compare resolved paths or use `os.path.samefile`, and don't suppress the error.
 
-**S2. Low/medium: pip is upgraded without a pin or hash just before the hash-checked install.** Verified.
-`install.py:376-378`. `pip install --upgrade pip` takes whatever the configured index serves. `PIP_INDEX_URL`, `PIP_EXTRA_INDEX_URL` or `pip.conf` can redirect that index. The pip it installs is the program that then enforces `--require-hashes`. A malicious index can serve a "pip" that ignores hashes, and the lock file's guarantee is then void.
+**C2. A damaged `cookies.json` is replaced, which erases every saved setting.** Verified.
+- When the file is unreadable, too big, owned by someone else or not valid JSON, `_load_cookie_config` (`ytmusic_cli/cookie_files.py:192-198`) warns and returns `{}`.
+- Every setter writes that `{}` back with only its own key added: `store_replace` (`convert.py:159-164`, new in 15.0.0), `store_download_format` (`cookie_files.py:252-257`), `store_download_quality` and `_store_cookie_default`.
+- The cookie folder, login defaults and format and quality defaults are all lost.
 
-**S3. Low: the entry script can import code planted next to it.** Verified for the launcher, plausible for exploitability.
-- `ytmusic:82` runs `"$PY" "$ENTRY"` without `-P`/`-I`, so the project folder is `sys.path[0]`.
-- `14.4.9_Linux.py:10` imports `pathlib` before `_check_package()` runs.
-- The launcher's check (`ytmusic:52`) tests only `-perm -o+w` and ignores group-writable. The Python-side `_others_can_write` treats group-writable as unsafe.
-- `.venv/pyvenv.cfg` is never checked.
+Fix: setters should refuse to save over a file they couldn't read. Only a missing file should mean "start from `{}`".
 
-What breaks: in a group-writable folder (mode 2775 team share), a group member drops `pathlib.py` beside the entry file, and the next run executes it as you.
+**C3. Changes to `cookies.json` can overwrite each other.** Verified that there is no lock; plausible that it happens in practice.
+- The read-modify-write in C2 takes no `flock` and no thread lock.
+- The GUI changes settings from separate runner threads (`ytmusic_gui/main_window.py:88-92`): Convert's Replace choice, the download format, and logins.
+- A CLI process can write at the same moment. Whichever change saves last silently removes the other.
 
-**S4. Low: symlink race on predictable temp names that ffmpeg writes in the library folder.** Plausible.
-`ytmusic_cli/tagging.py:409-422`, `ytmusic_cli/note_copies.py:103-110`. The temp names are `<track>.retag.<ext>` and `<stem>.notetag.<ext>`. `_ensure_not_symlink` checks first, then `ffmpeg -y` opens the file, following symlinks and truncating. In a shared library such as `/srv/music` (which `storage.py:296` only warns about), another account can plant `X.retag.m4a -> ~/.bashrc` between the check and the open.
+`storage.py` already has the right pattern: `_lock` plus `_file_lock`.
 
-**S5. Low: check-then-move can overwrite a file.** Verified.
-`ytmusic_cli/download.py:584-594`. `target.exists()` is checked and then `shutil.move` (that is, `os.rename`) replaces anything at the target. If two downloader threads or two instances finish the same title at once, both pick the same free name and the second file silently replaces the first.
+**C4. A storage error after the new file is in place is reported as "failed".** Verified.
+`_follow_in_library` suppresses only `ValueError`/`OSError`, but `PersistentQueue`/`LibraryIndex` lock and reload errors are `YTMusicWrapperError`. That error escapes after `_place()` has already created `X.mp3` (`convert.py:638-648`). `convert_file` then turns it into `status="failed", output=None` (`convert.py:690`). The GUI keeps the row (`ytmusic_gui/convert_panel.py:323`), so running it again creates `X (2).mp3`. The index may also have been repointed while the original was kept.
 
-**S6. Low (macOS only): the socket peer check always passes on macOS.** Plausible.
-`ytmusic_cli/hardening.py:212-213`. Without `SO_PEERCRED`, `_peer_credentials_ok` returns `True` without trying `getpeereid`/`LOCAL_PEERCRED`. Protection then rests only on the 0700 folder.
+**C5. On drives without hard links (vfat/exFAT, some FUSE), the promise never to overwrite fails.** Verified.
+`convert.py:465-469`: if `os.link` fails with anything other than `FileExistsError`, the code checks `lexists` and then calls `os.rename`, which replaces anything that appeared in between. Example: you convert `a.flac` and `a.wav` to mp3 on a USB stick from the window and from a terminal at the same time, and one output replaces the other. Fix: on that path, create the target with `O_CREAT|O_EXCL` and then rename onto it.
 
-### Bugs
+**C6. Renaming the note file can overwrite a file.** Verified.
+`convert.py:497-499`: `not os.path.lexists(new_note)` is checked, then `os.rename(old_note, new_note)` runs, and `os.rename` overwrites. Use `os.link` + `unlink` as in `_place`.
 
-**B1. The installer accepts Python versions and CPUs that the lock file cannot serve.** Verified.
-`install.py:290` also accepts `python3.15` and `python3.16`. `requirements.lock` holds one hash per package, and some of those are cp314 x86_64-only wheels (`grep -c cp314` = 3). On 3.15, or on aarch64, `pip --require-hashes` fails partway through, after `.venv` has been created.
+**C7. ffmpeg's output can be redirected through a symlink in a shared, non-sticky folder.** Plausible. Low severity.
+- `_new_temp` creates the temp file safely: `O_EXCL|O_NOFOLLOW`, 0600, random name (`convert.py:436-442`).
+- ffmpeg then reopens it by path with `-y` (`convert.py:407-408`), which follows symlinks and truncates.
+- `os.chmod(tmp, …)` (`:625`) and `os.link(tmp, target)` (`:462`) also follow symlinks.
 
-**B2. The lock file was edited by hand, although its header says "Do not edit by hand".** Verified.
-`requirements.lock:6`: "pyacoustid and the libraries it runs added 2026-11-26". The header's "Made 2026-11-24 with Python 3.14.4" no longer describes the file, and `tools/lock_dependencies.py` might not reproduce it.
+In a group-writable folder without the sticky bit, another member of the group can replace the temp name with a symlink to a file you own. ffmpeg then writes audio into that file. Convert doesn't warn about folders that others can write to, though the library commands do. This is the same kind of bug as S4. Fix: give ffmpeg an inherited file descriptor (`pipe:N` + `pass_fds`), or use a private 0700 subfolder, and pass `follow_symlinks=False`.
 
-**B3. `download stop` leaves parked questions counted as "waiting" forever.** Verified.
-`ytmusic_cli/background.py:918-925` runs `self.questions.clear()` without the `self._report(job_id, parked=-1, ...)` that expiry sends (`background.py:681-685`). `_save_report` adds these numbers into the saved job report, so after a stop or SIGTERM the job keeps saying "1 waiting for an answer" until the report expires, and nothing can answer it.
+**C8. The window freezes while it scans a large folder.** Verified.
+`ConvertPanel.add_paths` calls `services.find_audio_files` on the window's thread (`convert_panel.py:180`). That is an `os.walk` over up to 200,000 entries, with an `lstat` for each file. On a network share the window stops responding. Run it through `self._runner`.
 
-**B4. A job report that fails to save is dropped silently.** Verified.
-`ytmusic_cli/downloader_client.py:193` wraps all of `_save_report` in `contextlib.suppress(YTMusicWrapperError, OSError)`. The fallback in `background.py:476-488` expects a failed save ("a full disk") to raise. It never does, so on a full disk the result is lost and nothing is traced.
+**C9. Ctrl-C during `convert` prints no summary. With `--json` it prints nothing at all.** Verified.
+`_cmd_convert` passes no `cancel` and doesn't catch `KeyboardInterrupt` (`ytmusic_cli/commands_convert.py:85`). In Replace mode some originals may already be deleted, and a script reading `--json` gets no record of which ones. The ffmpeg kill and the temp-file cleanup do work (`convert.py:426-428,656-659`).
 
-**B5. "Play queue" can lose an entry added at the same moment.** Verified.
-`ytmusic_cli/commands_queue.py:650-655` reads `queue.entries()`, refreshes, then calls `queue.replace_all(refreshed)`. `replace_all` (`storage.py:945-956`) reloads from disk under the lock and then overwrites it with the old snapshot. A `queue add X` from a terminal in between is silently erased.
+**C10. Stop is reported as a failure, and isn't checked while probing.** Verified.
+`Cancelled` becomes `status="failed"` (`convert.py:688-689`), so the GUI shows the summary as an error (`convert_panel.py:345`). `_probe` can take up to 60 s without checking `cancel` (`convert.py:333`).
 
-**B6. `queue remove` can remove the wrong entry from mpv.** Plausible.
-`ytmusic_cli/commands_queue.py:495-503`. `before = len(queue.entries())` and `queue.remove(number)` take the lock separately, and the mpv sync compares only lengths, so a reordered playlist of the same length passes. The GUI's "still the same track?" check (`ytmusic_gui/queue_panel.py:255-260`) also runs outside the lock.
+**C11. Closing the window during a conversion can leave ffmpeg running and a temp file behind.** Plausible.
+- `closeEvent` sets the stop flag and doesn't wait (`main_window.py:616`).
+- The convert thread is a daemon (`ytmusic_gui/workers.py:55`), and ffmpeg is only killed at its next 0.25 s poll (`convert.py:419-428`).
+- If the interpreter exits first, the `finally: _stop(proc)` never runs. ffmpeg keeps writing `.<hex>.converting.<ext>` without the lock.
+- That leftover file is only removed by a later sweep: after 1 h, and only once per process per folder (`convert.py:75,579-587`).
 
-**B7. Child processes are never reaped in the long-running GUI.** Plausible (the `Popen` calls were confirmed; zombies weren't observed).
-- The background downloader: `downloader_client.py:278`.
-- The prefetcher: `playback.py:906`.
-- The kept-alive mpv: `playback.py:356`.
+**C12. `_place` can raise after the hard link exists.** Plausible.
+If `os.unlink(tmp)` fails (`convert.py:470`), the error is reported as "failed" even though the converted file is already at `target`.
 
-None of them is `wait()`ed. Each one that exits stays `<defunct>` until the window closes. `note_editors.py:114` already does this correctly with a reaper thread.
+**C13. Play-adds-to-queue works out the insert position before playing.** Plausible.
+- `at` is read before `play_kept_alive` (`ytmusic_cli/commands_player.py:465`), which can retry for several seconds, and is used afterwards (`:471`). A `queue add` or `queue remove` from another terminal in between puts the track in the wrong place.
+- When mpv is idle with old entries, mpv appends at the end (`playback.py:870-876`), but the saved queue inserts at 0. The tests accept this difference (`tests/test_14_play_queue.py:283,292`).
+- Because of this, B6's length-only check is more likely to remove the wrong mpv entry.
 
-**B8. File-descriptor leaks.** Verified.
-- `MpvSession.close()` (`ytmusic_cli/playback.py:446-454`) closes the socket but never `_stderr_pipe` (set at line 77). Each mpv the GUI starts leaks a pipe. If nothing drains it, mpv may block once the 64 KiB pipe buffer fills (plausible).
-- `ytmusic_cli/storage.py:1070-1076`: when `connect` fails on a stale mpv socket, the socket is not closed. This runs at the start of every command. CPython's garbage collector closes it eventually, but `with socket.socket(...)` is the fix.
+**C14. `_stop` can leave a zombie process.** Plausible, rare. `convert.py:381-382` suppresses `TimeoutExpired` after `wait(10)`, so a child process that doesn't exit by then is never reaped.
 
-**B9. `YouTubeMusic._call` can let errors escape that aren't `YTMusicWrapperError`.** Verified.
-`ytmusic_cli/ytmusic_api.py:363-376`. The `except` clauses read `yt_tracker.SafetyBufferBreachedException` and `QuotaExceededException` from the user's own tracker file. `constants.py:225-256` never checks that those names exist. Two things can go wrong:
-- If `record_endpoint_call` raises anything else (an `OSError` from its database, say), it escapes unwrapped.
-- If one of the exception names is missing, an `AttributeError` replaces the real error.
+**C15. ffprobe's whole answer is read into memory before its size is checked.** Info. `convert.py:333` uses `capture_output=True`, and `_PROBE_MAX_BYTES` is applied afterwards (`:339`). A crafted file only costs memory in your own process.
 
-The docstring promises that only wrapper errors come out, and the GUI shows anything else as a "bug".
+### 1b. Still present from the 14.4.9 review (none fixed)
 
-**B10. Closing the window races with running jobs.** Plausible.
-`ytmusic_gui/main_window.py:611-613`. `runner.stop()` doesn't wait, then `_delete_unlocked_copies()` deletes the unlocked login files right away. `_UNLOCKED_COPIES` is a module-level list changed from several threads. `keyring_logins.py:218-220` copies it and then `.remove(path)`s, which raises `ValueError` if another thread got there first.
+Line numbers are at HEAD. The previous REVIEW.md in git history has the full scenarios.
 
-**B11. The GUI's job runner gets stuck on a `BaseException`.** Plausible (no path to one was found).
-`ytmusic_gui/workers.py:117-128` catches only `Exception`. If `work()` raises a `BaseException` (`SystemExit` from a shared helper, for example), `_pending` never returns to 0 and the window shows "busy" forever.
+| ID | Sev. | Finding | Where now |
+|---|---|---|---|
+| S1 | **Medium** | Decrypted cookie profile written to `~/.cache` when `$XDG_RUNTIME_DIR` is unset. It is only cleaned up in `finally`, and no sweep removes it | `hardening.py:599-614`, `cookie_files.py:593-599,641-647` |
+| S2 | Low/Med | `pip install --upgrade pip` without a pin or hash runs before the `--require-hashes` install | `install.py:376-378` |
+| S3 | Low | The launcher runs the entry file without `-P`/`-I`, and `pathlib` is imported before `_check_package()`. The launcher ignores group-writable | `ytmusic:82`, `ytmusic:52`, `15.0.0_Linux.py:9` |
+| S4 | Low | Symlink race on predictable ffmpeg temp names (`.retag.`, `.notetag.`) | `tagging.py:409-414`, `note_copies.py:103-109` |
+| S5 | Low | `exists()` then `shutil.move` can overwrite a download | `download.py:570-579` |
+| S6 | Low (macOS) | The peer check returns True without `SO_PEERCRED` | `hardening.py:224-230` |
+| B1 | Bug | The installer tries python3.15/3.16 and doesn't check the CPU, but the lock has cp314 x86_64-only wheels | `install.py:290` |
+| B2 | Bug | Hand-edited note in a "Do not edit by hand" lock file | `requirements.lock:6` |
+| B3 | Bug | `stop()` clears parked questions without reporting `parked=-1` | `background.py:918` |
+| B4 | Bug | A failed `_save_report` is suppressed | `downloader_client.py:193` |
+| B5 | Bug | `queue_start` (and `queue_clear`) read, refresh, then `replace_all`, which loses an add made in between | `commands_queue.py:664-667`, `:638` |
+| B6 | Bug | `queue_remove` syncs mpv by comparing lengths only. The GUI checks outside the lock | `commands_queue.py:508-515`, `queue_panel.py:268-273` |
+| B7 | Bug | Downloader, prefetcher and mpv child processes are never reaped in the GUI | `downloader_client.py:278`, `playback.py:356,925` |
+| B8 | Bug | `MpvSession.close()` leaves `_stderr_pipe` open. The stale-socket probe doesn't close its socket | `playback.py:446-454`, `storage.py:1116-1119` |
+| B9 | Bug | `_call` can let errors other than `YTMusicWrapperError` out, from the tracker | `ytmusic_api.py:361-376` |
+| B10 | Bug | Window close doesn't wait for jobs. `_UNLOCKED_COPIES` is changed from several threads | `main_window.py:616-620`, `keyring_logins.py:218-220` |
+| B11 | Bug | The runner catches only `Exception`, so a `BaseException` leaves it "busy" forever | `workers.py:121` |
+| B12 | Test bug | Security checks use bare `assert`, which `python -O` removes (16 in the stress harness, 20 across `tests/`) | e.g. `tests/stress_15_0_0.py:1063-1072,1128-1129` |
 
-**B12. The security checks in the stress test vanish under `python -O`.** Verified by reading.
-`tests/stress_14_4_9.py:1010-1090` checks the keyring unlock count, the 0700/0600 modes and the cache TTL with bare `assert`. Run with `-O`, these checks pass without running. The same applies to `tests/test_14_core.py:613` and `tests/test_14_bump.py:119`. Production code avoids `assert` deliberately.
+### 1c. Test harness
+
+**T1. A renamed or deleted test file is reported as SKIP, not FAIL.** Verified.
+`run_test_file` returns SKIP when the file isn't found (`tests/stress_15_0_0.py:303-305`). The list of test files is typed by hand (`:1735-1747`). Commit 6765b6a had to add five test files that had never been run, so this has already happened. Today every file is registered, but nothing checks that `tests/test_*.py` matches the list.
 
 ---
 
 ## 2. Maintainability
 
-**Layering is inverted.** `ytmusic_cli/services.py` presents itself as the shared core for the CLI and GUI.
-- It imports the CLI command modules (`services.py:30-61`) and drives them by building fake `argparse.Namespace` objects (around lines 548-630).
-- It imports about 40 underscore-private names.
-- The GUI bypasses services and imports CLI internals directly:
-  - `main_window.py:19` `_delete_unlocked_copies`
-  - `settings.py:17-18` `_atomic_write_private`, `_config_dir`, `_read_small_file`
-  - `common.py:16` `_clamp_text`, `_trace`
-  - the `_MAX_*` limits
+**Layering is still inverted** (highest payoff). Verified.
+- `ytmusic_cli/services.py:34-66` imports `commands_player`, `commands_queue`, `cookies_command` and `commands_download`, and drives them with fake `argparse.Namespace` objects (`services.py:524-606`).
+- About 51 underscore-private names are imported there.
+- The GUI imports CLI private names directly: `main_window.py:19`, `settings.py:17-18`, `common.py:15-16`, `launch.py:11-12`, `search_panel.py:13`, `workers.py:15`.
+- A new cycle: `commands_queue.py:39` imports `commands_player`, and `commands_player.py:412` imports `commands_queue` back inside a function. There are about 58 function-level imports in all.
 
-*Change:* move the logic into typed core functions, and make `commands_*` thin argparse adapters that call them. Export what the GUI needs publicly, then enforce "ytmusic_gui imports only `ytmusic_cli.services`" with a check.
+Convert already has the right shape: a typed core with no argparse (`convert.py`), a 93-line adapter (`commands_convert.py`), and the GUI going through `services`. Apply that shape to the queue, player and cookies, then add a stress check that `ytmusic_gui` imports only from `ytmusic_cli.services` plus a short allowlist.
 
-**Circular imports are hidden behind function-level imports.** There are about 47 of them, for example `cookie_files.py:130,668` ↔ `keyring_logins.py:24`, `login_errors.py:324` → `signin`, and `constants._ui()` at `constants.py:841`. *Change:* a `logins/` subpackage that imports one way (store → keyring → signin → errors), plus an import-cycle check.
+**Settings belong to the cookie module.** The download format, quality and Convert's Replace choice are all kept in `cookies.json` through `cookie_files`, and `convert.py:31` imports `_load_cookie_config`/`_save_cookie_config` to use them. This is the cause of C2 and C3. Fix: a `settings.py` with locked read-modify-write that fails loudly on a damaged file.
 
-**`constants.py` holds much more than constants (851 lines).** It also has library loaders, the tracker loader, exception classes and `__version__`. It also holds a ~230-line Python program kept as a string (`_YTDLP_LAUNCHER_FOR_MPV`, about lines 529-745), which ruff and mypy never see. *Change:* split it into `errors.py`, `limits.py` and `libraries.py`, and move the launcher into a real `.py` file that is copied at runtime.
+**Convert depends on private names in other modules.** It imports `_BIT_DEPTH_ARGS`, `_OWN_ENCODERS` and `_is_convert_leftover` from `download.py` (`convert.py:32`), and `commands_convert.py:11` imports `_print_json` from `commands_player`. A shared `audio_formats` module would fix this.
 
-**The terminal is still used directly in the shared code.** `login_errors.py:276-292`, `tagging.py:236-239,297,358` and `commands_download.py:469,497` call `input()`/`print()` instead of `get_ui()`. Under the GUI, that output goes to an unseen stdout. `_cookie_fallback_for_run` (`login_errors.py:258`) is meant to last one run, but in the window it lasts the whole session.
+**The temp-file naming rule is written down twice.** `_TEMP_MARK` + `token_hex(6)` (`convert.py:66,439`) and `CONVERT_TEMP_RE` (`constants.py:460`), which has its own list of formats. If a format is added to `CONVERT_FORMATS` but not to the regex, that format's leftover temp files are never swept. Build the regex from `CONVERT_FORMATS`.
 
-**The UI singleton contract is implicit.** `QtUI` subclasses the concrete `TerminalUI` (`ui.py:133-156`). If someone adds a UI method and doesn't override it in QtUI, the GUI quietly falls back to `input()`. *Change:* make the UI a `Protocol`/ABC, or at least have a GUI test assert that every method is overridden.
+**Process-wide "once per run" state.** `_lock_warned` and `_swept_folders` (`convert.py:74-75`) are module globals. In the long-running GUI, "once per run" becomes "once per session". So a temp file left by C11 isn't swept until the window is restarted.
 
-**Error handling.** There is one `YTMusicWrapperError` family and a clean last-resort handler (`cli.py:719-735`). But:
-- There are no subclasses, so front ends match on message text.
-- 27 `except Exception` blocks remain, 7 of them in `background.py`.
-- Whether an ignored error gets traced depends on the file (see B4).
+**The GUI can't do a one-off Replace.** Ticking Replace saves it as the default, and answering "No" unticks it (`convert_panel.py:250-260`). The CLI has `--replace`/`--keep` for one run.
 
-*Change:* add `AuthError`, `NetworkError`, `RefusedError` and `ConfigError` subclasses.
+**Error handling.**
+- There is one `YTMusicWrapperError` with no subclasses for auth, network or config, so front ends match on message text.
+- 25 `except Exception` blocks remain, 7 of them in `background.py`. Each now has a `noqa` reason, which the stress harness checks.
+- Convert reports results as values (`ConvertResult`), while everything else raises. Both are reasonable, but `contextlib.suppress` in `_follow_in_library` hides real failures (C1, C4) in a module that otherwise reports every problem.
 
-**Storage locations are spread across modules, and the uninstall steps leave data behind.** Paths are built in `cookie_files.py:35`, `hardening.py:581`, `keyring_logins.py:80,417`, `signin.py:376` and `tool_commands.py:68`. The README uninstall steps remove only `~/.config/ytmusic-cli`. They miss:
-- `~/.local/share/ytmusic-cli/gnupg`, a private GPG home
-- `~/.local/share/ytmusic-cli/signin`
-- `~/.cache/ytmusic-cli` (see S1)
+**Type hints on public functions.** Good: 545 of 547 public functions are fully annotated.
+- The two public gaps are `ytmusic_gui/job_logs.py:109,114` (`showEvent`/`hideEvent` `event`).
+- In `ytmusic_cli`, 9 of 791 functions lack hints:
+  - new: `convert.py:509` `_locked` (no `-> Iterator[None]`)
+  - older: `storage.py:65,100`, `ytmusic_api.py:347`, `cli.py:244`, `cookie_files.py:628`, `download.py:69,81,86`
 
-*Change:* one `paths.py` that uninstall, help and the docs all read, and ideally an `uninstall --purge` command.
+**Test gaps.** These have no test:
+- `_follow_in_library` with a symlinked root (C1), or an index or queue error (C4)
+- a damaged `cookies.json` followed by a setter (C2)
+- `_confirm_replace`: refusing with no terminal, and `--yes`
+- `_move_after`
+- `_record_in_queue` on the login-retry path (`commands_player.py:482-483`)
+- closing the window during a conversion
+- Ctrl-C and `--json`
+- the B3, B5 and B6 paths, still
 
-**Startup integrity check.** `14.4.9_Linux.py:126-141` checks `ytmusic_cli/` and `ytmusic_gui/`. The tracker file is checked separately, but `Subprocesses/__pycache__` is not, and `exec_module` can load a `.pyc` from there.
+`_Busy` is covered only through message text (`test_14_convert_harden.py:420-435`). Retired tests still sit in `tests/legacy/retired/`, along with `probe_keyring_14_4_4.py`.
 
 **Packaging and versioning.**
-- `pyproject.toml` has only ruff and mypy config: no `[project]` table, no dependencies, no console script. Every test and the entry file change `sys.path` themselves.
-- The version is in filenames (`14.4.9_Linux.py`, `stress_14_4_9.py`), 22 files mention it, and `__version__` is defined twice (`constants.py:274`, `__init__.py:73`).
-- `tools/bump_version.py` treats the symptom.
-- Renaming files every release also breaks `git log` without `--follow`.
+- `pyproject.toml` has no `[project]` table, no `requires-python`, no entry point and no extras.
+- Its mypy `files` hard-codes `15.0.0_Linux.py`, and `extend-exclude` lists three folders that don't exist.
+- Each release, `tools/bump_version.py` renames the entry file and the stress and test files, and rewrites 28 files that mention the version.
+- `__version__` is defined twice (`constants.py:274`, `ytmusic_cli/__init__.py:76`).
 
-*Change:* a stable `ytmusic_cli/__main__.py`, one version source, and test files named by topic.
+Fix: a stable `ytmusic_cli/__main__.py`, one place for the version, `requires-python = ">=3.14,<3.15"`, and test files named by topic.
 
 **Dependency hygiene.**
-- `requirements.in` says "the command line works without" PySide6, but it is a hard requirement in the lock. Make it an optional `gui` extra.
-- The dev-tool locks are written to a folder outside the repo (`requirements-dev.in`), so ruff and mypy versions aren't reproducible.
-- `pyproject.toml` `extend-exclude` lists folders that don't exist (`OldYTMusicAppV`, `Security & Testing_old`).
-
-**Test gaps.**
-- There is no test runner. `stress_14_4_9.py` (1,775 lines) acts as one, so nothing notices a new test file that is never run.
-- These modules aren't referenced by any test:
-  - core: `commands_notes.py`, `downloader_state.py`
-  - GUI: `browse_panel.py`, `logins_panel.py`, `queue_panel.py`, `results_view.py`, `help_panel.py`, `log_panel.py`
-- The code paths behind B3, B5 and B6 (stop with parked questions, concurrent queue changes) aren't tested.
-- `tests/legacy/retired/` is dead weight that git history already keeps.
+- `requirements.in:11` says the CLI works without PySide6, yet the lock requires it. Make it a `gui` extra.
+- `requirements-dev.in` lists ruff, mypy and pip-audit unpinned, and their locks go to an `OUTDIR` outside the repo, so checker versions can't be reproduced.
+- B1 and B2 above.
 
 **Size.**
-- `download.py` (1,300 lines), `playback.py` (1,228), `cli.py` (1,127), `background.py` (1,116), `storage.py` (1,080).
-- `DownloaderSession` (about 800 lines) does five jobs: scheduling, questions, the socket server, reports and login files.
-- `cli._build_parser` is 286 lines.
+- `download.py` is 1,293 lines, 7 below the harness's 1,300-line WARN (`stress_15_0_0.py:1586`), and that cap encourages squeezing over splitting.
+- `cli._build_parser` grew from 286 to 313 lines.
+- `DownloaderSession` is 885 lines with 33 methods, doing scheduling, questions, the socket server and reports.
+- `services.py` (1,019 lines) is a facade that keeps growing.
+- `help_text.py` and `storage.py` are large but hang together.
 
-**Type hints on public functions.** These are the real gaps:
-- `storage.py:65,100` (context managers without `-> Iterator[None]`)
-- `ytmusic_api.py:347` (`_call`, untyped)
-- `cli.py:244`, `cookie_files.py:676`, `download.py:69-86`
-
-**The Linux and Mac copies are forks.** `tools/check_copies.py:55-89` lists 37 files that differ on purpose, five of them with the reason "to be recorded". Only 4 `sys.platform` checks exist in the code. One tree with platform adapters would remove most of this, and remove the need for `check_copies.py`.
-
-**Minor.** `storage.py:24` calls `sys.exit` when imported, if `fcntl` is missing. That only happens on non-POSIX systems, but a shared module should raise and let `cli.main` exit.
+**Everything else from 14.4.9 is unchanged:**
+- `constants.py` (855 lines) still holds the mpv launcher program as a string (`:535`), exception classes and loaders.
+- Terminal `input()`/`print()` calls remain in shared code (`tagging.py:236-239,297`, `login_errors.py:292`, `commands_download.py:463,491`).
+- `QtUI(TerminalUI)` has no Protocol (`ytmusic_gui/bridge.py:63`). Today it overrides every method, but no test checks that.
+- Storage paths are built in several modules, and the README's uninstall steps miss `~/.local/share/ytmusic-cli` and `~/.cache/ytmusic-cli`.
+- `Subprocesses/__pycache__` isn't covered by the startup integrity check.
+- `storage.py:24` calls `sys.exit` when imported.
 
 ---
 
 ## 3. Style (inconsistencies within the repo only)
 
-- **Telling the user something** is done four ways: `get_ui().say` (119 calls), `constants._ui().say`, `print(..., file=sys.stderr)` (85 calls in `ytmusic_cli`), and `job_notes.note()`.
-- **Child processes** are handled three ways: a reaper thread (`note_editors.py`), `waitpid` polling (`playback._process_gone`), and nothing (B7).
-- **Guarding against a queue changed elsewhere** is done three ways: `shuffle`/`undo_shuffle` check the expected IDs inside the lock, the GUI's remove checks outside it, and `queue_start`/`queue_remove` don't check (B5, B6).
-- **Ignoring an error** is done three ways: `contextlib.suppress`, a traced `except` with a `noqa` reason, and silent suppression.
-- **Optional types:** `Optional[...]` in 52 files and `X | None` in 6. `from __future__ import annotations` is in only 9 files. `install.py` uses `typing.List/Dict/Tuple`, and everything else uses `list[...]`.
-- **Locks:** `storage.py` uses a non-reentrant `Lock` plus `flock`. `DownloaderSession` uses an RLock `Condition` and does disk I/O while holding it (`background.py:684-687, 699-700`).
-- **Naming:** tests mix `test_14_*`, `test_14_4_9`, `stress_14_4_9`, `probe_keyring_14_4_4` and `test_ytm_12_0_4`. `Subprocesses/` is capitalised and isn't a package. `QUICK START.md` has a space in its name.
-- **Imports:** unsorted in `services.py` and elsewhere. The ruff config selects only `E9` and `F`, not `I`.
-- **"Called by:" docstrings** are maintained by hand and drift (14.4.8 had to correct several; the `_call` docstring here describes behaviour the code doesn't have).
-- **Stale notes:** `updates/review-round-5-open-items.md` still says 14.4.4, uses `ytmusictool_linux/app` paths, and cites old line numbers.
+- **Module names:** `commands_*.py` sit next to `cookies_command.py` and `tool_commands.py`. `tool_commands.py` is yt-dlp and mpv configuration, not a command.
+- **Test names:**
+  - Tests for 15.0.0 features are called `test_14_convert*.py` and `test_14_play_queue.py`, next to `test_15_0_0.py` and `stress_15_0_0.py`.
+  - Legacy names add `test_ytm_12_0_4` and `probe_keyring_14_4_4`.
+- **Paths:** `convert.py` mixes `os.path.lexists`/`os.walk`/`os.path.join`/`os.path.islink` with `Path` in the same functions (`:274-287,458-466,497`).
+- **Telling the user something:** `get_ui().say`, `constants._ui().say`, `print(..., file=sys.stderr)` (86 calls) and `job_notes.note()`. The new `commands_convert.py` uses `print()` for 5 messages but `get_ui().ask_line` for its question.
+- **Optional types:** `Optional[...]` in 56 files and `X | None` in 5. `install.py` uses `typing.List/Dict/Tuple`.
+- **Guarding against changes made elsewhere:** convert uses `flock` + stat, the queue uses lock-and-reload, the GUI's remove checks outside the lock, and `cookies.json` has no guard.
+- **Locks:** `LibraryIndex` has a lock shared by the class (`storage.py:422`), `PersistentQueue` has one per instance (`:829`), and `DownloaderSession` uses an RLock `Condition` and does disk I/O while holding it.
+- **Ignoring an error:** `contextlib.suppress`, a traced `except` with a `noqa` reason, and silent suppression all appear, sometimes in the same module.
+- **Two job models:** downloads run in a separate process with saved reports. Conversions run in the calling process and keep no state, so closing the window ends them.
+- **"Called by:" docstrings have drifted:** `cookie_files.py:182-184,203` list neither Convert nor `store_download_*`.
+- **File and folder names:** `Subprocesses/` is capitalised and isn't a package. `QUICK START.md` has a space in its name. `updates/review-round-5-open-items.md` still describes 14.4.4.
 
 ---
 
 ## Top 5 fixes
 
-1. **Stop plaintext cookies from reaching the disk (S1).** Refuse the `~/.cache` fallback for decrypted profile copies, the same way keyring logins already do. Or sweep `cookies/run-*.txt` at startup and at `cookies logout`. This is the only finding that exposes account credentials.
-2. **Make the install pipeline as strict as the lock looks (S2, B1, B2).**
-   - Pin and hash pip, or drop the pip upgrade.
-   - Accept only the Python minor version and CPU the lock was built for, and check before creating `.venv`.
-   - Regenerate `requirements.lock` with `tools/lock_dependencies.py` instead of editing it by hand.
-3. **Fix the queue and downloader state bugs (B3, B4, B5, B6).**
-   - In `stop()`, report `parked=-1` per dropped question.
-   - Trace or raise in `_save_report` instead of suppressing.
-   - Make `queue_start` and `queue_remove` read, modify and write under one lock: pass a transform to `PersistentQueue`, like `shuffle` does.
-   - Add tests for each.
-4. **Reap children and close descriptors in the GUI process (B7, B8, B10).**
-   - Reuse `note_editors.py`'s reaper thread for the downloader, prefetcher and mpv.
-   - Close `_stderr_pipe` in `MpvSession.close()`.
-   - Use `with socket.socket(...)` in `storage.py:1070`.
-   - Wait for the runner before deleting unlocked copies on window close.
-5. **Harden startup and route all user I/O through the UI (S3, maintainability).**
-   - Run the entry file with `-P` (or `-I`) from the launcher.
-   - Treat group-writable as unsafe in `ytmusic:52`.
-   - Replace the remaining `input()`/`print()` in `login_errors.py`, `tagging.py` and `commands_download.py` with `get_ui()`.
-   - Turn the UI into a Protocol so QtUI can't silently fall back to the terminal.
+1. **Keep decrypted cookies off the disk (S1).** Refuse the `~/.cache` fallback for decrypted cookie copies, as keyring logins already do, or sweep `cookies/run-*.txt` at startup and at `cookies logout`. This is still the only finding that exposes account credentials, and it is still open after a release.
+2. **Make Replace mode safe at the edges (C1, C4, C5, C6, C12).**
+   - In `_follow_in_library`, compare resolved paths (or use `samefile`), and stop suppressing errors.
+   - Don't delete the original unless the index and queue updates succeeded.
+   - Once `_place` has succeeded, report "converted" even if a later step fails.
+   - Create the target first with `O_CREAT|O_EXCL` on drives without hard links, and use link + unlink for the note rename.
+   - Add tests for a symlinked library and for an index or queue error.
+3. **Give settings their own locked store (C2, C3).** Move format, quality and Replace out of `cookies.json` handling into a `settings.py` with `flock`, read-modify-write under the lock, and a refusal to save over a file that couldn't be read.
+4. **Make the install pipeline as strict as the lock looks (S2, B1, B2).**
+   - Pin and hash pip, or drop the upgrade.
+   - Accept only the Python minor version and CPU the lock was built for, and check that before creating `.venv`.
+   - Regenerate `requirements.lock` with `tools/lock_dependencies.py`.
+   - Add `[project] requires-python` and a `gui` extra.
+5. **Fix the queue, process and cancel bugs that keep carrying over (B3–B8, C9–C11, T1).**
+   - Read, modify and write `queue_start`/`queue_clear`/`queue_remove` under one lock.
+   - Report `parked=-1` on stop, and trace failed report saves.
+   - Reuse `note_editors.py`'s reaper thread for the downloader, prefetcher and mpv, and close `_stderr_pipe`.
+   - Wait for runners (including convert) on window close.
+   - Catch `KeyboardInterrupt` in `convert` so it still prints a summary or JSON.
+   - Make a missing test file a FAIL in the stress harness.
 
-   After that, start on the larger refactor: `services` as the real core, and the CLI and GUI as thin adapters over it.
+   After that, continue the larger refactor that Convert has already started: `services` as a real core, and `commands_*` and the GUI as thin adapters over it.
