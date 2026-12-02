@@ -456,6 +456,55 @@ WHAT THE OPTIONS MEAN
 More detail: `{prog} help playback`, `help queue`, `help download`,
 `help security`.
 """,
+    "update": """\
+UPDATE
+
+    {prog} update                check for an update, then (with confirmation)
+                                 pull it and re-run install.py
+    {prog} update --check        report the status; exit 1 when a newer
+                                 version is on the remote, 0 when up to date
+    {prog} update --yes          apply without asking (for scripts)
+    {prog} update --dry-run      say what would happen; change nothing
+
+The remote is origin/main. The version is read from
+ytmusic_cli/services.py (which re-exports constants.__version__); the
+remote's version is read from origin/main:ytmusic_cli/constants.py.
+Nothing is guessed: if the remote cannot be reached, the command says
+so and does not update.
+
+SAFETY
+    An update is refused, with one sentence saying why, when any of
+    these is true:
+      - the working tree has uncommitted changes (commit or stash first)
+      - HEAD is not on main
+      - the program is running as root
+      - the package folder (or a parent up to your home) can be changed
+        by another account (mirrors the launcher's check)
+      - the remote is unreachable
+    Every gate is checked again immediately before mutating, so the
+    tree cannot change between the check and the pull. The pull is
+    --ff-only, so it can never create a merge commit or resolve a
+    conflict silently.
+
+WHAT IT DOES
+    1. git pull --ff-only origin main
+    2. re-read the local version; refuse to run install.py if it does
+       not match the version the remote advertised
+    3. python install.py  (streams its output)
+    4. say "Restart the app to use it."
+
+    The GUI button (File > Check for updates ... or the Update button on
+    the status bar) runs the same code, with the same gates and the same
+    checks, so the terminal and the window cannot drift apart.
+
+EXIT CODES
+    0   up to date, or updated
+    1   an update is available (--check only)
+    2   blocked (see SAFETY above)
+    3   the update started but did not finish; inspect `git status`
+
+See also: {prog} help overview (the Updating section).
+""",
     "playback": """\
 PLAYBACK
 

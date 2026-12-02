@@ -694,6 +694,19 @@ def _build_parser() -> argparse.ArgumentParser:
                                     "and the queue. Uses --outdir, --auth and --no-tracker "
                                     "like every command.")
     _add_library_opts(gw)
+    
+    up = sub.add_parser("update", help="Check for and apply an update from git",
+                        description="Check whether a newer version is on the remote "
+                                    "(origin/main), then (with confirmation) pull it and "
+                                    "re-run install.py. Refuses a dirty tree, the wrong "
+                                    "branch, root, or a group/world-writable package.")
+    up.add_argument("--check", action="store_true",
+                    help="Report whether an update is available, and exit (1 when behind)")
+    up.add_argument("--yes", action="store_true",
+                    help="Apply without asking (for scripts)")
+    up.add_argument("--dry-run", action="store_true", dest="dry_run",
+                    help="Say what would happen; change nothing")
+    _add_output_opts(up)
 
     return p
 
@@ -884,11 +897,12 @@ def _run_command(args: argparse.Namespace, use_json: bool, auth_path: Optional[s
     if args.command == "gui":
         return _open_window(outdir_arg, auth_path, use_tracker)
     if args.command == "convert":
-        # Local files only (ffmpeg): no login is prepared and nothing is asked of YouTube.
         from .commands_convert import _cmd_convert
         return _cmd_convert(args, use_json)
+    if args.command == "update":
+        # Local only (git + install.py): no login is prepared, nothing is asked of YouTube.
+        return _cmd_update(args, use_json)
     if args.command == "note":
-        # Local (notes.json): no login is prepared. auth_path is the checked --auth.
         from .commands_notes import _cmd_note
         return _cmd_note(args, use_json, auth_path)
     # Logins, anonymous first: `download` opens --cookies or a "use once"
@@ -949,6 +963,56 @@ def _run_module_command(args: argparse.Namespace, use_json: bool) -> Optional[in
         from .cookies_command import _cmd_cookies
         return _cmd_cookies(args, use_json)
     return None
+
+
+def _cmd_update(args: argparse.Namespace, use_json: bool) -> int:
+    """The `update` command: check, optionally confirm, apply.
+
+    Exit codes: 0 up to date / updated, 1 update available (--check),
+    2 blocked, 3 update failed. `--json` prints UpdateStatus as JSON.
+    Called by: _run_command().
+    """
+    from . import updates
+    from .commands_player import _print_json
+    repo_dir = Path(__file__).resolve().parent.parent
+    check_only = bool(getattr(args, "check", False) or getattr(args, "dry_run", False))
+    status = updates.check(repo_dir)
+    if use_json:
+        _print_json({
+            "current": str(status.current),
+            "latest": str(status.latest) if status.latest is not None else None,
+            "behind": status.behind,
+            "branch": status.branch,
+            "dirty": status.dirty,
+            "blocked_reason": status.blocked_reason,
+        })
+        if check_only:
+            return 1 if status.behind and not status.blocked_reason else 0
+    else:
+        for line in status.log:
+            print(line)
+        if status.blocked_reason:
+            print(f"blocked: {status.blocked_reason}", file=sys.stderr)
+        elif not status.behind:
+            print(f"up to date ({status.current}).")
+        else:
+            print(f"update available: {status.current} -> {status.latest}")
+    if check_only:
+        if status.blocked_reason:
+            return 2
+        return 1 if status.behind else 0
+    if status.blocked_reason:
+        return 2
+    if not status.behind:
+        return 0
+    if not getattr(args, "yes", False):
+        reply = input(f"Update {status.current} -> {status.latest}? [y/N] ")
+        if reply.strip().lower() not in {"y", "yes"}:
+            print("aborted.")
+            return 0
+    return updates.apply_update(status, log=print, dry_run=False)
+
+
 
 
 def _run_youtube_command(yt: "YouTubeMusic", args: argparse.Namespace, use_json: bool) -> int:
