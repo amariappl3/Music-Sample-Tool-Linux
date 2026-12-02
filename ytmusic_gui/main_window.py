@@ -36,6 +36,7 @@ from .common import plain_label
 from .search_panel import SearchPanel
 from .sidebar import BROWSE, DOWNLOADS, HELP, LISTEN, LOGINS, PAGES, Sidebar
 from .workers import JobRunner
+from .update_dialog import UpdateDialog
 
 _STATUS_MS = 8000
 _COPIES_AFTER_MS = 4000
@@ -148,6 +149,14 @@ class MainWindow(QMainWindow):
     def _build_status_bar(self) -> None:
         """Create the busy label and the log button on the status bar."""
         self.busy_label = plain_label("")
+        self.update_button = QToolButton()
+        self.update_button.setObjectName("updateButton")
+        self.update_button.setAutoRaise(True)
+        self.update_button.setText("Update")
+        self.update_button.setToolTip("Check for updates (File > Check for updates ...)")
+        self._updating = False
+        self._update_dialog: Optional[UpdateDialog] = None
+        self.statusBar().addPermanentWidget(self.update_button)
         self.log_button = QToolButton()
         self.log_button.setObjectName("logButton")
         self.log_button.setAutoRaise(True)
@@ -180,6 +189,7 @@ class MainWindow(QMainWindow):
         self.browse.view.focus_changed.connect(lambda: self._note_follow(self.browse.view))
         self.queue.entries.currentItemChanged.connect(lambda *_: self._note_follow_queue())
         self.log_button.clicked.connect(lambda: self.log_action.toggle())
+        self.update_button.clicked.connect(self.update_app)
 
     @staticmethod
     def _page(title: str, widget: QWidget) -> QWidget:
@@ -197,6 +207,9 @@ class MainWindow(QMainWindow):
         """File, View, Playback, Logins and Help. Every action is also reachable without the mouse."""
         bar = self.menuBar()
         file_menu = bar.addMenu("&File")
+        self.update_action = file_menu.addAction("&Check for updates ...")
+        self.update_action.triggered.connect(self.update_app)
+        file_menu.addSeparator()
         self.settings_action = file_menu.addAction("&Settings ...")
         self.settings_action.setShortcut(QKeySequence("Ctrl+,"))
         self.settings_action.triggered.connect(self.edit_settings)
@@ -608,11 +621,108 @@ class MainWindow(QMainWindow):
             box.setTextFormat(Qt.TextFormat.PlainText)
             box.setText(message)
             box.exec()
+    # ---- updates --------------------------------------------------------
 
-        self.work.submit(work, ready, failed, "Start-up", keep_on_esc=True)
+    def update_app(self) -> None:
+        """File > Check for updates ..., or the Update button on the status bar."""
+        if self._updating:
+            if self._update_dialog is not None:
+                self._update_dialog.show()
+                self._update_dialog.raise_()
+            return
+        self._updating = True
+        self.update_button.setEnabled(False)
+        self.update_button.setText("Checking ...")
+
+        def check_work() -> services.UpdateStatus:
+            """Worker part: services.check_updates(), which reads the repo and fetches."""
+            return services.check_updates()
+
+        def check_done(status: object) -> None:
+            """Window part: show the result, ask, and start the update if confirmed."""
+            if not isinstance(status, services.UpdateStatus):
+                self._update_failed("Unexpected answer from the updater.")
+                return
+            if status.blocked_reason:
+                self.report(f"Update: {status.blocked_reason}", True)
+                self._update_failed(status.blocked_reason)
+                return
+            if not status.behind:
+                self.report(f"Update: already up to date ({status.current}).")
+                self._update_failed(f"Already up to date ({status.current}).")
+                return
+            answer = QMessageBox.question(
+                self, "Update",
+                f"Update from {status.current} to {status.latest}?\n\n"
+                "The window is restarted by the update; a player that is running keeps playing.",
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                self.report("Update: cancelled.")
+                self._update_failed("Cancelled; nothing was changed.")
+                return
+            self._run_update(status)
+
+        self.work.submit(check_work, check_done,
+                         lambda message, bug: self._update_failed(message, bug),
+                         "Check for updates")
+
+    def _run_update(self, status: "services.UpdateStatus") -> None:
+        """Run services.apply_update(status) on the work runner, into a progress dialog."""
+        dialog = UpdateDialog(self)
+        self._update_dialog = dialog
+        dialog.append(f"Updating {status.current} -> {status.latest} ...")
+        dialog.show()
+        lines: list[str] = []
+
+        def apply_work() -> int:
+            """Worker part: services.apply_update(), streaming each line into `lines`."""
+            def sink(line: str) -> None:
+                lines.append(line)
+            return services.apply_update(status, log=sink)
+
+        def drain() -> None:
+            """Window part: send every new line to the dialog and the log."""
+            while lines:
+                line = lines.pop(0)
+                dialog.append(line)
+                self.report(line)
+            if self._updating:
+                QTimer.singleShot(120, drain)
+
+        def apply_done(rc: object) -> None:
+            """Window part: report the exit code and offer to restart."""
+            self._updating = False
+            self.update_button.setEnabled(True)
+            self.update_button.setText("Update")
+            code = int(rc) if isinstance(rc, int) else 3
+            if code == 0:
+                dialog.finished(True, "Restart the window to use the new version.")
+                self.report("Update finished. Close and reopen the window (Ctrl+Q) to use it.")
+            elif code == 2:
+                dialog.finished(False, "Update was refused; see the log.")
+            else:
+                dialog.finished(False, "Update failed; run `git status` in the package folder.")
+
+        self.work.submit(apply_work, apply_done,
+                         lambda message, bug: self._update_failed(message, bug),
+                         "Update")
+        QTimer.singleShot(120, drain)
+
+    def _update_failed(self, message: str, bug: bool = False) -> None:
+        """Reset the button after a blocked or failed check, and show the message."""
+        self._updating = False
+        self.update_button.setEnabled(True)
+        self.update_button.setText("Update")
+        if self._update_dialog is not None:
+            self._update_dialog.finished(False, message)
+        if bug:
+            self.report(message, True)
 
     def closeEvent(self, event: QCloseEvent) -> None:
         """Closing: stop the timers, release waiting questions, stop the runners.
+        self.work.submit(work, ready, failed, "Start-up", keep_on_esc=True)
+
+
 
         The player keeps playing (keep-alive); the window says so in the log
         if it is running.
