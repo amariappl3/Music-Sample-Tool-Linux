@@ -250,7 +250,9 @@ def main() -> int:
     shutil.copytree(PROJECT / "ytmusic_cli", plant / "ytmusic_cli", ignore=shutil.ignore_patterns("__pycache__"))
     if (PROJECT / "ytmusic_gui").is_dir():
         shutil.copytree(PROJECT / "ytmusic_gui", plant / "ytmusic_gui", ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copy2(PROJECT / entry_name, plant / entry_name)
+    real_entry = next(PROJECT.glob("15.0.0_*.py"))        # this tree's own entry file, whichever system runs the test
+    planted_entry = plant / real_entry.name
+    shutil.copy2(real_entry, planted_entry)
     marker = plant / "planted-ran.txt"
     (plant / "pathlib.py").write_text(f"open({str(marker)!r}, 'w').write('planted code ran')\n"
                                       "raise ImportError('planted')\n", encoding="utf-8")
@@ -259,8 +261,8 @@ def main() -> int:
             for path in (member, *member.rglob("*")):
                 path.chmod(0o755 if path.is_dir() else 0o644)
     shutil.rmtree(plant / "ytmusic_cli" / "__pycache__", ignore_errors=True)
-    for command, label in (([sys.executable, "-P", str(plant / entry_name), "--version"], "with -P"),
-                           ([sys.executable, str(plant / entry_name), "--version"], "without -P")):
+    for command, label in (([sys.executable, "-P", str(planted_entry), "--version"], "with -P"),
+                           ([sys.executable, str(planted_entry), "--version"], "without -P")):
         marker.unlink(missing_ok=True)
         done = subprocess.run(command, cwd=str(plant), capture_output=True, text=True, timeout=120,
                               stdin=subprocess.DEVNULL, env=dict(os.environ, YTMUSIC_NO_COLOR="1"))
@@ -270,7 +272,7 @@ def main() -> int:
         else:
             check("7j (the proof it matters) without -P the same planted file IS imported",
                   marker.exists() or done.returncode != 0, "the planted file was not used; the test proves nothing")
-    entry_source = (PROJECT / entry_name).read_text(encoding="utf-8")
+    entry_source = real_entry.read_text(encoding="utf-8")
     check("7k the entry file adds its folder at the END of the search path, never first",
           "sys.path.append(str(_PROJECT))" in entry_source and "sys.path.insert(0, str(_PROJECT))" not in entry_source)
 
