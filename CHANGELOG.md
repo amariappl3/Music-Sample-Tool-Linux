@@ -57,6 +57,18 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            caches modules, not the file you start). Measured here: 85-95 ms
            per start instead of 140-160 ms, before counting those imports.
 
+## CHANGES SINCE 15.1.2 (not yet released) — review fixes: podcast limit, download --order, wording, tests
+
+    - FIX  `podcast ID --limit N` (get_podcast) shows at most N episodes. ytmusicapi treats
+           `limit` as a minimum and sent the whole first page.
+    - NEW  `download --order newest|oldest` for `--kind podcast` (default newest), passed to
+           resolve_podcast. Downloads of podcasts were always newest first before this.
+    - FIX  `--order` with any other download kind is an error ("applies only to --kind podcast")
+           instead of being ignored.
+    - FIX  "Result #N is a album" / "a artist" now reads "an album" / "an artist".
+    - TEST tests/test_15_1_2_review.py (19 checks) covers the four items above; both
+           stress runners run it.
+
 ## CHANGES IN 15.1.2 (over 15.1.1) — the signed release of 15.1.1's fixes; same version as the Mac copy
 
     - CHG  No code change over 15.1.1. 15.1.1 was published without a release signature, so `update`
