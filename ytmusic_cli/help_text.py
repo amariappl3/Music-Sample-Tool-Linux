@@ -1247,6 +1247,17 @@ Queue and player disagree      `{prog} queue play` copies the stored queue
                                not be written (the reason is in the message:
                                disk full, permissions). Fix that, then
                                `{prog} queue add` it.
+"the library index ... could not be read, so it was NOT overwritten"
+                               (or the same for the "saved queue") the file is
+                               there but cannot be read (permissions, or it is
+                               not a normal file). The new entry was not
+                               saved and the file was not touched. Fix its
+                               permissions, then repeat the command.
+"... was damaged (it is not valid JSON)"
+                               the file was cut off (a crash, a full disk). It
+                               was kept in the library as
+                               <name>.damaged-<date>-<id> and a new one was
+                               started: copy back what you need from it.
 "another conversion is already working on this file"
                                a second convert (or the window) met a file
                                that is being converted. Wait for the other

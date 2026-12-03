@@ -655,7 +655,7 @@ def _pid_is_gone(pid: int) -> bool:
 
     An id that cannot exist (0, or too large for the system to accept) counts as
     gone, so a copy with such a name is removed instead of crashing the sweep.
-    Called by: _sweep_cookie_copies().
+    Called by: _sweep_cookie_copies(), keyring_logins._owner_has_ended().
     """
     if pid <= 0:
         return True                              # os.kill(0, 0) would signal our own group

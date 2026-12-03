@@ -174,7 +174,6 @@ class NotesStore:
         YTMusicWrapperError: it is never read past, and never overwritten.
         Entries with a bad key or bad fields are left out (not shown, and
         dropped at the next save; the file stays valid JSON either way).
-
         Called by: NotesStore.all(), NotesStore.get(), NotesStore.set().
         """
         path = self.path

@@ -55,7 +55,6 @@ class Editor:
 
 def _table() -> tuple[tuple[str, str, str, tuple[str, ...]], ...]:
     """The fixed editor list of this kind of computer.
-
     Called by: installed_editors(), known_editor_ids().
     """
     return _MAC_EDITORS if IS_MAC else _LINUX_EDITORS
@@ -63,7 +62,6 @@ def _table() -> tuple[tuple[str, str, str, tuple[str, ...]], ...]:
 
 def _find(program: str) -> Optional[str]:
     """The trusted path of `program`: an absolute one as given, else looked up in the system folders only.
-
     Called by: installed_editors().
     """
     candidates = [program] if os.path.isabs(program) else [os.path.join(d, program) for d in _TRUSTED_PATH_DIRS]
@@ -126,7 +124,6 @@ def open_in_editor(editor: Editor, path: Path) -> None:
 
 def _edit_dir() -> Path:
     """The private folder for the editors' copies; raises YTMusicWrapperError when there is none.
-
     Called by: edit_file_for(), remove_edit_files().
     """
     state = _private_state_dir()

@@ -29,7 +29,8 @@ def _proc_start_ticks(pid: int) -> Optional[int]:
 
     A process ID can be reused after its process ends; the pair (pid, start
     time) cannot, so it identifies one process for good.
-    Called by: _proc_age_seconds(), _kill_with_escalation(), _reap_orphan_mpv().
+    Called by: _proc_age_seconds(), _kill_with_escalation(), _reap_orphan_mpv(), keyring_logins._write_owner_list(),
+        keyring_logins._owner_has_ended().
     """
     try:
         text = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="replace")

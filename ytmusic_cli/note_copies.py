@@ -38,7 +38,6 @@ def copies_setting() -> tuple[bool, bool]:
 
 def copies_choice() -> str:
     """The setting as one word: none, file, tags or both.
-
     Called by: notes_copies_choice().
     """
     file_on, tags_on = copies_setting()
@@ -68,7 +67,6 @@ def store_copies(choice: str) -> str:
 
 def sidecar_path(audio: Path) -> Path:
     """The .note.txt beside a track: "<name> [ID].m4a" -> "<name> [ID].note.txt".
-
     Called by: _follow_in_library(), _write_sidecar().
     """
     return audio.with_name(audio.stem + _SIDECAR_SUFFIX)
@@ -76,7 +74,6 @@ def sidecar_path(audio: Path) -> Path:
 
 def _sidecar_text(video_id: str, note: Note, title: str = "") -> str:
     """What the .note.txt holds: the song's title and link, when it was saved, then the note.
-
     Called by: _write_sidecar().
     """
     saved = time.strftime("%Y-%m-%d %H:%M", time.localtime(note.updated)) if note.updated else "unknown"
@@ -87,7 +84,6 @@ def _sidecar_text(video_id: str, note: Note, title: str = "") -> str:
 
 def _write_sidecar(audio: Path, video_id: str, note: Optional[Note], title: str = "") -> str:
     """Write (or, for a deleted note, remove) the .note.txt beside `audio`; returns what was done.
-
     Called by: update_copies().
     """
     path = sidecar_path(audio)
@@ -107,7 +103,6 @@ def _write_comment(audio: Path, video_id: str, note: Optional[Note]) -> str:
     ffmpeg copies every stream as it is (-map 0 -c copy, keeping the other
     tags and any cover picture) into a new file beside the track, which then
     replaces it. Raises YTMusicWrapperError when ffmpeg fails.
-
     Called by: update_copies().
     """
     # The note was cleaned when saved (no control characters but new lines and tabs); it goes to

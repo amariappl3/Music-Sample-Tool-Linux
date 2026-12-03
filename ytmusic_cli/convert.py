@@ -136,7 +136,6 @@ class Cancelled(Exception):
 
 def _shown(text: str, limit: int = 100) -> str:
     """A file name (or any text from the disk) made fit to show: no control characters, cut to `limit`.
-
     Called by: _add_folder(), _convert_locked(), _place(), convert_file(), sweep_temp_files().
     """
     return _clamp_text(_strip_control(text), limit)
@@ -313,7 +312,6 @@ def _add_folder(folder: Path, recursive: bool, add: Callable[[Path], bool], foun
 
 def _tool_env() -> dict[str, str]:
     """The few environment variables the tools get (no LD_*, no BASH_ENV, no proxies).
-
     Called by: _probe(), _run_ffmpeg().
     """
     return {key: os.environ[key] for key in _SAFE_ENV_KEYS if key in os.environ}
@@ -321,7 +319,6 @@ def _tool_env() -> dict[str, str]:
 
 def _number(value: object) -> Optional[float]:
     """`value` as a positive, finite number, or None.
-
     Called by: _probe().
     """
     try:
@@ -377,7 +374,6 @@ def _probe(path: Path) -> _Probe:
 
 def _bytes_needed(options: ConvertOptions, probe: _Probe) -> int:
     """About the most the new file can take, for the free-space check (an over-estimate, never an under-estimate).
-
     Called by: _convert_locked(), _output_limits().
     """
     seconds = probe.duration or 0.0
@@ -392,7 +388,6 @@ def _bytes_needed(options: ConvertOptions, probe: _Probe) -> int:
 
 def _stop(proc: "subprocess.Popen[bytes]") -> None:
     """End ffmpeg now (and wait for it, so no zombie is left).
-
     Called by: _run_ffmpeg().
     """
     with contextlib.suppress(OSError):
@@ -454,7 +449,6 @@ def _run_ffmpeg(source: Path, tmp: Path, options: ConvertOptions, probe: _Probe,
 
 def _new_temp(source: Path, audio_format: str) -> Path:
     """Make an empty, private temporary file beside `source` (it never exists beforehand); returns its path.
-
     Called by: _convert_locked().
     """
     for _ in range(20):
@@ -496,7 +490,6 @@ def _place(tmp: Path, wanted: Path) -> Path:
 
 def _unchanged(path: Path, before: os.stat_result) -> bool:
     """True when `path` is still the same file it was (same size, time and identity).
-
     Called by: _convert_locked().
     """
     try:
@@ -515,7 +508,7 @@ def _follow_in_library(old: Path, new: Path, library_root: Optional[Path]) -> No
     """
     if library_root is not None:
         with contextlib.suppress(ValueError, OSError):
-            old.relative_to(library_root)
+            old.resolve().relative_to(library_root.resolve())    # through a link, or in another letter case, too
             LibraryIndex(library_root).repoint(old, new)
             PersistentQueue(library_root).retarget(old, new)
     old_note, new_note = sidecar_path(old), sidecar_path(new)
