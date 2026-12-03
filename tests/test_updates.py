@@ -14,7 +14,8 @@ Checks:
   4. read_local_version() reads ytmusic_cli.services.__version__
   5. a dirty tree blocks check()
   6. the wrong branch blocks check()
-  7. a group-writable package folder blocks check()
+  7. a world-writable package folder blocks check() (group-writable is
+     allowed when the group is private to you; see constants._others_can_write)
   8. dry_run never calls install.py
   9. an unreachable remote gives latest=None (not a silent current)
  10. apply_update() on a blocked status returns 2 and does nothing
@@ -33,7 +34,9 @@ if os.getuid() == 0:
     sys.exit("Run this as your normal account, not root (the ownership check needs it).")
 sys.path.insert(0, str(ROOT))
 
-SCRATCH = Path(tempfile.mkdtemp(prefix="ytm-updates-"))
+# Yours, not under /tmp: the update gate refuses a folder other accounts can
+# change, and /tmp is world-writable, so a repo there is always blocked.
+SCRATCH = Path(tempfile.mkdtemp(prefix=".tupd-", dir=ROOT))
 RESULTS = []
 
 
@@ -110,15 +113,16 @@ try:
     check("check() names the reason", status.blocked_reason is not None
           and "main" in status.blocked_reason)
 
-    print("7. a group-writable package folder blocks check()")
+    print("7. a world-writable package folder blocks check()")
     repo = _make_repo()
     original = repo.stat().st_mode
-    repo.chmod(0o775)
+    repo.chmod(0o777)
     try:
         status = updates.check(repo)
         check("check() reports the folder problem",
               status.blocked_reason is not None
-              and "another account" in status.blocked_reason,
+              and "another account" in status.blocked_reason
+              and str(repo.resolve()) in status.blocked_reason,
               status.blocked_reason or "no reason given")
     finally:
         repo.chmod(original)
@@ -164,7 +168,11 @@ try:
         blocked_reason="pretend gate: dirty tree",
     )
     called["n"] = 0
-    rc = updates.apply_update(blocked, log=lambda _l: None)
+    updates._run = fake_run
+    try:
+        rc = updates.apply_update(blocked, log=lambda _l: None)
+    finally:
+        updates._run = original_run
     check("apply_update() returns 2 on a blocked status", rc == 2)
     check("apply_update() ran nothing", called["n"] == 0,
           f"ran {called['n']} thing(s)")
@@ -176,3 +184,5 @@ print()
 if all(RESULTS):
     print(f"ALL {len(RESULTS)} CHECKS PASSED")
 else:
+    print(f"{RESULTS.count(False)} OF {len(RESULTS)} CHECKS FAILED")
+    sys.exit(1)

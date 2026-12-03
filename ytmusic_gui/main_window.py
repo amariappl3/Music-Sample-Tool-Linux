@@ -621,6 +621,9 @@ class MainWindow(QMainWindow):
             box.setTextFormat(Qt.TextFormat.PlainText)
             box.setText(message)
             box.exec()
+
+        self.work.submit(work, ready, failed, "Start-up", keep_on_esc=True)
+
     # ---- updates --------------------------------------------------------
 
     def update_app(self) -> None:
@@ -720,9 +723,6 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent) -> None:
         """Closing: stop the timers, release waiting questions, stop the runners.
-        self.work.submit(work, ready, failed, "Start-up", keep_on_esc=True)
-
-
 
         The player keeps playing (keep-alive); the window says so in the log
         if it is running.

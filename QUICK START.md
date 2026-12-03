@@ -98,7 +98,7 @@ Run these in a terminal, in the package folder:
 
 `.venv` is the tool's private environment: a folder of Python libraries used
 only by this tool. Activate it (`. .venv/bin/activate`) in every new terminal
-before you run `python 15.0.1_Linux.py ...` directly. The launcher does not
+before you run `python 15.0.2_Linux.py ...` directly. The launcher does not
 need activation.
 
 `pip check` should print `No broken requirements found.`
@@ -145,7 +145,7 @@ From the package folder:
   reports the status without changing anything; `./ytmusic update
   --dry-run` says what would happen. See `./ytmusic help update`.
 
-This runs the offline self-check (`tests/stress_15_0_1.py --quick --offline`).
+This runs the offline self-check (`tests/stress_15_0_2.py --quick --offline`).
 It replays saved YouTube answers, so it needs no network. Add `--only C,D` to
 run some sections, or `--log out.txt` to save the report.
 The Convert tests also need ffmpeg and ffprobe, and the one that plays tracks needs mpv; without them those
