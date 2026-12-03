@@ -94,8 +94,10 @@ SECTIONS (each result line starts with its letter and number)
        queue next to an added entry, queue remove and mpv, the installer's
        Python and CPU rules, two downloads of one title, unpredictable
        temporary names, reaping, descriptors, the tracker's errors, threads);
-       `gui` without a desktop; the window's code checked at start; the
-       command line never loads the window
+       the update command and its engine (tests/test_updates.py: the gates,
+       signed commits only, install of the checked commit, rollback, timeouts,
+       exit codes); `gui` without a desktop; the window's code checked at
+       start; the command line never loads the window
 
 YOUR POINTS A-D
     The summary ends with a scorecard that adds the sections up under the
