@@ -59,6 +59,16 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
 
 ## CHANGES SINCE 15.1.2 (not yet released) — review fixes: every open security item; podcast limit, download --order, wording, tests
 
+    - NEW  Linux stress test: C16-C19 (without_cookies fuzz, keep_ttl, demuxer list), G8-G10 (24 or 8 yt-dlp
+           children at once through the real launcher code, the shared variable list, the socket peer), H16-H24
+           (launcher link and permission cases, ffmpeg refusing playlists posing as audio, the committed dev lock).
+    - FIX  `update` now names the tracked files that block it ("uncommitted changes (ytmusic, ...)"), and
+           says how to record the launcher's executable bit. A file MODE change counts as a change, and
+           install.py makes `ytmusic` executable; a hosted runner's log said only "uncommitted changes".
+    - FIX  tests/test_updates.py: the throw-away OpenPGP key is made in a short folder under /tmp (a
+           gpg-agent socket path over ~100 characters fails), is tried twice, shows gpg's own message on
+           failure (it showed only an exit status), and the agent is stopped at the end. Two new checks.
+    - FIX  tests/legacy/test_ytm_12_0_4.py (Linux copy): looks for the 15.1.2 warning wording, as the Mac copy does.
     - FIX  `podcast ID --limit N` (get_podcast) shows at most N episodes. ytmusicapi treats
            `limit` as a minimum and sent the whole first page.
     - NEW  `download --order newest|oldest` for `--kind podcast` (default newest), passed to
