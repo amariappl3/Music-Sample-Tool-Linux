@@ -104,14 +104,21 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
     - SEC  (review L3, as the Mac copy) The developer tools' locks are committed:
            requirements-dev-linux-x86_64.lock and requirements-dev-linux-aarch64.lock, made by
            tools/lock_dev_tools.py, so `pip install --require-hashes` checks hashes recorded beforehand.
+    - FIX  The window's popups for downloads, logins and sign-in (a download's question, Log out, Remove a
+           profile, the sign-in and password prompts, Custom metadata) open 560 px wide and never larger than
+           80 % of the screen. The question was one unwrapped line, so a long one (a track title, YouTube's
+           reason, the login's name) opened a dialog over 2,000 px wide. The text now wraps, can be selected
+           and copied, and scrolls past 40 % of the screen's height; long choices wrap too, and a list shows
+           at most 8 of them before it scrolls (common.dialog_text, choice_list, fit_dialog).
     - CHG  tools/lock_dev_tools.py and requirements-dev.in name the committed lock files (they named a
            launcher/lock/ folder and a `ytmusic launcher dev-tools` command that do not exist).
            tools/check_copies.py lists the new platform-only lock files.
-    - TEST tests/test_15_1_2_review.py (44 checks; both stress runners run it) covers the podcast and
+    - TEST tests/test_15_1_2_review.py (46 checks; both stress runners run it) covers the podcast and
            wording fixes above and each security fix: the -I/-S flags and the short environment (run for real
            through the launcher), cookie-free kept answers and their lifetime, the ffmpeg whitelist
            (on real files when ffmpeg is installed), the launcher's Python checks (run with sh), and
-           the stale-update warning. test_14_fixes, test_14_state_safety and test_14_install expect
+           the stale-update warning, and that the popups above fit a
+           1366 x 768 and an 800 x 600 screen (skipped without PySide6). test_14_fixes, test_14_state_safety and test_14_install expect
            the new flags and wording.
 
 ## CHANGES IN 15.1.2 (over 15.1.1) — the signed release of 15.1.1's fixes; same version as the Mac copy
