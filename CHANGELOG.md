@@ -57,6 +57,12 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            caches modules, not the file you start). Measured here: 85-95 ms
            per start instead of 140-160 ms, before counting those imports.
 
+## CHANGES IN 15.1.2 (over 15.1.1) — the signed release of 15.1.1's fixes; same version as the Mac copy
+
+    - CHG  No code change over 15.1.1. 15.1.1 was published without a release signature, so `update`
+           refused it on every installed copy ("not signed by a key in update-signers"); 15.1.2 is the
+           same code, signed with the release key. The Linux and Mac copies are both 15.1.2 again.
+
 ## CHANGES IN 15.1.1 (over 15.1.0) — review fixes: ssh-only update signatures, no-overwrite restores, podcast episodes
 
     - SEC  An update must be signed with an ssh key from your update-signers file. Before, git chose how to
