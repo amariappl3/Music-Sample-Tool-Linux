@@ -697,15 +697,15 @@ def _build_parser() -> argparse.ArgumentParser:
     
     up = sub.add_parser("update", help="Check for and apply an update from git",
                         description="Check whether a newer version is on the remote "
-                                    "(origin/main), then (with confirmation) pull it and "
-                                    "re-run install.py. Refuses a dirty tree, the wrong "
+                                    "(origin/main), then (with confirmation) install exactly "
+                                    "that commit and re-run install.py. Refuses a dirty tree, the wrong "
                                     "branch, root, or a group/world-writable package.")
     up.add_argument("--check", action="store_true",
                     help="Report whether an update is available, and exit (1 when behind)")
     up.add_argument("--yes", action="store_true",
                     help="Apply without asking (for scripts)")
     up.add_argument("--dry-run", action="store_true", dest="dry_run",
-                    help="Say what would happen; change nothing")
+                    help="Check (this fetches), then say what would be installed; change nothing else")
     _add_output_opts(up)
 
     return p
@@ -975,7 +975,8 @@ def _cmd_update(args: argparse.Namespace, use_json: bool) -> int:
     from . import updates
     from .commands_player import _print_json
     repo_dir = Path(__file__).resolve().parent.parent
-    check_only = bool(getattr(args, "check", False) or getattr(args, "dry_run", False))
+    check_only = bool(getattr(args, "check", False))
+    dry_run = bool(getattr(args, "dry_run", False))
     status = updates.check(repo_dir)
     if use_json:
         _print_json({
@@ -985,18 +986,21 @@ def _cmd_update(args: argparse.Namespace, use_json: bool) -> int:
             "branch": status.branch,
             "dirty": status.dirty,
             "blocked_reason": status.blocked_reason,
+            "head": status.head,
+            "target": status.target,
         })
         if check_only:
             return 1 if status.behind and not status.blocked_reason else 0
     else:
         for line in status.log:
-            print(line)
+            print(_safe_terminal_text(line))
         if status.blocked_reason:
             print(f"blocked: {status.blocked_reason}", file=sys.stderr)
         elif not status.behind:
             print(f"up to date ({status.current}).")
         else:
-            print(f"update available: {status.current} -> {status.latest}")
+            print(f"update available: {status.current} -> {status.latest} "
+                  f"(commit {updates.short(status.target)})")
     if check_only:
         if status.blocked_reason:
             return 2
@@ -1005,14 +1009,30 @@ def _cmd_update(args: argparse.Namespace, use_json: bool) -> int:
         return 2
     if not status.behind:
         return 0
+    if dry_run:
+        return updates.apply_update(status, log=print, dry_run=True)
     if not getattr(args, "yes", False):
-        reply = input(f"Update {status.current} -> {status.latest}? [y/N] ")
-        if reply.strip().lower() not in {"y", "yes"}:
-            print("aborted.")
-            return 0
-    return updates.apply_update(status, log=print, dry_run=False)
+        _confirm_update(status)
+    return updates.apply_update(status, log=lambda line: print(_safe_terminal_text(line)))
 
 
+def _confirm_update(status: Any) -> None:
+    """Ask before updating; refuses in a script unless --yes was given.
+
+    Raises YTMusicWrapperError when the answer is not a clear yes. Called by: _cmd_update().
+    """
+    from .ui import get_ui
+    from .updates import short
+    if not sys.stdin.isatty():
+        raise YTMusicWrapperError("update: with no terminal to ask, add --yes to update, "
+                                  "or --check to only look.")
+    try:
+        answer = get_ui().ask_line(f"Update {status.current} -> {status.latest} "
+                                   f"(commit {short(status.target)})? [y/N] ").strip().lower()
+    except EOFError:
+        answer = ""
+    if answer not in ("y", "yes"):
+        raise YTMusicWrapperError("Cancelled: nothing was changed.")
 
 
 def _run_youtube_command(yt: "YouTubeMusic", args: argparse.Namespace, use_json: bool) -> int:

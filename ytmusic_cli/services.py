@@ -612,10 +612,8 @@ def login_remove_profile(name: str) -> None:
 # Log lines from check() and apply_update() go to the caller's log=
 # callable; the window forwards them to its progress dialog and its log.
 
-from .updates import (  # noqa: E402  (kept next to the section it serves)
-    UpdateBlocked, UpdateFailed, UpdateStatus, apply_update as _apply_update,
-    check as _check_update,
-)
+from . import updates as _updates  # noqa: E402  (kept next to the section it serves)
+from .updates import UpdateBlocked, UpdateFailed, UpdateStatus  # noqa: E402,F401  (re-exported)
 
 
 def check_updates(log: Optional[Any] = None) -> UpdateStatus:
@@ -628,18 +626,18 @@ def check_updates(log: Optional[Any] = None) -> UpdateStatus:
     """
     from pathlib import Path as _Path
     repo = _Path(__file__).resolve().parent.parent
-    return _check_update(repo, log=log)
+    return _updates.check(repo, log=log)
 
 
 def apply_update(status: UpdateStatus, *,
                  log: Optional[Any] = None) -> int:
-    """Run `git pull --ff-only` then `install.py`, streaming every line to `log`.
+    """Fast-forward to the commit `status` was checked at, then run `install.py`, streaming to `log`.
 
     Returns 0 ok, 2 blocked, 3 failed. The caller has already confirmed
     with the user (a dialog in the window, a prompt in the CLI).
     Called by: the window's Update button.
     """
-    return _apply_update(status, log=log or print)
+    return _updates.apply_update(status, log=log or print)
 
 
 # ---- lookups, suggestions, charts and help: the window's Browse and Help tabs

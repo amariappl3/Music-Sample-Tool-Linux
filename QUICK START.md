@@ -137,13 +137,14 @@ From the package folder:
     ./ytmusic selfcheck
 
 - **From the tool itself.** `./ytmusic update` checks origin/main,
-  asks, then does the `git pull` and `install.py` steps for you. The
+  asks, then installs exactly the commit it showed you and re-runs
+  `install.py` for you. The
   window does the same under **File > Check for updates ...** and the
   **Update** button on the status bar. Both refuse a dirty tree, the
   wrong branch, root, or a package folder another account can change,
-  and re-run every check just before the pull. `./ytmusic update --check`
-  reports the status without changing anything; `./ytmusic update
-  --dry-run` says what would happen. See `./ytmusic help update`.
+  and re-run every check just before changing anything. `./ytmusic update --check`
+  reports the status without changing your copy (it does fetch);
+  `./ytmusic update --dry-run` says what would be installed. See `./ytmusic help update`.
 
 This runs the offline self-check (`tests/stress_15_0_2.py --quick --offline`).
 It replays saved YouTube answers, so it needs no network. Add `--only C,D` to

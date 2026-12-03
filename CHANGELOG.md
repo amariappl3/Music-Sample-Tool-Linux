@@ -60,7 +60,8 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
 ## CHANGES IN 15.0.2 (over 15.0.1) — updating from the tool itself: an `update` command and a window button
 
     - NEW  `update` command (`./ytmusic update`): checks origin/main
-           for a newer version, asks, then `git pull --ff-only` and
+           for a newer version, asks (showing the commit), then
+           fast-forwards to exactly that commit and runs
            `python3 install.py`. Flags: `--check` (status only; exit 1
            when behind), `--yes` (no prompt), `--dry-run` (say what
            would happen, change nothing). Exit codes: 0 up to date /
@@ -70,23 +71,29 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            button on the status bar, both running the same code as the
            `update` command through ytmusic_cli/updates.py. A progress
            dialog streams every line of `git` and `install.py` as it
-           arrives; on success the window offers to restart.
+           arrives; on success it says to close and reopen the window.
     - SEC  Every safety gate that the launcher and the installer already
            enforce is enforced here too: no dirty tree, no branch other
            than main, no root, no group/world-writable package folder.
-           Each gate is checked again immediately before `git pull`, so
-           the tree cannot change between the check and the pull. `git
-           pull --ff-only` never creates a merge commit or resolves a
-           conflict silently; after the pull, the local version must
-           match the version the remote advertised, or install.py is
-           not run at all. An unreachable remote is reported and the
-           command stops; nothing is guessed.
+           Each gate is checked again immediately before changing
+           anything, and the update is refused if HEAD moved since the
+           check. The check fetches once and records the origin/main
+           commit it read; the update does not fetch again, merges that
+           commit with --ff-only, and runs install.py only if HEAD is
+           then exactly that commit. A copy with commits the remote
+           lacks is refused. Both versions are read from git, not from
+           the running program. An unreachable remote is reported and
+           the command stops; nothing is guessed.
     - CHG  ytmusic_cli/updates.py is the single source of truth for
            checking and applying an update, so the CLI and the GUI
            cannot drift apart. No GUI import; a test asserts it.
            tests/test_updates.py covers semver, the safety gates,
-           `--dry-run` (no install.py call), an offline remote, and a
-           blocked status returning exit 2 without side effects.
+           `--dry-run` (no install.py call), an offline remote, a
+           blocked status returning exit 2 without side effects, and
+           real updates from a local bare remote: the checked commit is
+           installed even if the remote moved on, a moved HEAD and a
+           diverged copy are refused, and a failing install.py says how
+           to finish or go back.
     - CHG  The entry file was renamed (15.0.1_Linux.py
            -> 15.0.2_Linux.py), constants._ENTRY_NAME, and the test file
            names.

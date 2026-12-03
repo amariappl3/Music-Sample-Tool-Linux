@@ -460,17 +460,19 @@ More detail: `{prog} help playback`, `help queue`, `help download`,
 UPDATE
 
     {prog} update                check for an update, then (with confirmation)
-                                 pull it and re-run install.py
+                                 install exactly the commit it checked and
+                                 re-run install.py
     {prog} update --check        report the status; exit 1 when a newer
                                  version is on the remote, 0 when up to date
     {prog} update --yes          apply without asking (for scripts)
-    {prog} update --dry-run      say what would happen; change nothing
+    {prog} update --dry-run      check, then say what would be installed;
+                                 change nothing else
 
-The remote is origin/main. The version is read from
-ytmusic_cli/services.py (which re-exports constants.__version__); the
-remote's version is read from origin/main:ytmusic_cli/constants.py.
-Nothing is guessed: if the remote cannot be reached, the command says
-so and does not update.
+The remote is origin/main. Both versions are read from git, from
+ytmusic_cli/constants.py in your commit (HEAD) and in origin/main's
+commit, never from the program already running. Nothing is guessed: if
+the remote cannot be reached, the command says so and does not update.
+Checking runs `git fetch`, so even --check and --dry-run use the network.
 
 SAFETY
     An update is refused, with one sentence saying why, when any of
@@ -481,17 +483,21 @@ SAFETY
       - the package folder (or a parent up to your home) can be changed
         by another account (mirrors the launcher's check)
       - the remote is unreachable
-    Every gate is checked again immediately before mutating, so the
-    tree cannot change between the check and the pull. The pull is
-    --ff-only, so it can never create a merge commit or resolve a
-    conflict silently.
+      - your copy has commits origin/main does not (not a fast-forward)
+    Every gate is checked again immediately before changing anything,
+    and the update is refused if your commit moved since the check.
 
 WHAT IT DOES
-    1. git pull --ff-only origin main
-    2. re-read the local version; refuse to run install.py if it does
-       not match the version the remote advertised
+    The check fetches once and remembers two commits: yours and the
+    origin/main commit it read the new version from (shown when it asks).
+    1. git merge --ff-only <that commit>  (no second fetch, so what is
+       installed is exactly what you were shown)
+    2. confirm the code is now at that commit; otherwise install.py
+       is not run
     3. python install.py  (streams its output)
     4. say "Restart the app to use it."
+    If a step fails, it says where the code is now and the command that
+    finishes the install or goes back.
 
     The GUI button (File > Check for updates ... or the Update button on
     the status bar) runs the same code, with the same gates and the same
@@ -501,7 +507,8 @@ EXIT CODES
     0   up to date, or updated
     1   an update is available (--check only)
     2   blocked (see SAFETY above)
-    3   the update started but did not finish; inspect `git status`
+    3   the update started but did not finish; the message says where
+        the code is and how to finish or go back
 
 See also: {prog} help overview (the Updating section).
 """,

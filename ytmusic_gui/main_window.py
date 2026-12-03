@@ -656,8 +656,10 @@ class MainWindow(QMainWindow):
                 return
             answer = QMessageBox.question(
                 self, "Update",
-                f"Update from {status.current} to {status.latest}?\n\n"
-                "The window is restarted by the update; a player that is running keeps playing.",
+                f"Update from {status.current} to {status.latest}?\n"
+                f"Commit {(status.target or '?')[:12]} of origin/main, exactly as checked.\n\n"
+                "Close and reopen the window afterwards to use the new version; "
+                "a player that is running keeps playing.",
             )
             if answer != QMessageBox.StandardButton.Yes:
                 self.report("Update: cancelled.")
@@ -680,6 +682,7 @@ class MainWindow(QMainWindow):
         def apply_work() -> int:
             """Worker part: services.apply_update(), streaming each line into `lines`."""
             def sink(line: str) -> None:
+                """Queue one output line for drain() on the window thread."""
                 lines.append(line)
             return services.apply_update(status, log=sink)
 

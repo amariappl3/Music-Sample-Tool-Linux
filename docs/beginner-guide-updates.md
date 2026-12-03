@@ -19,10 +19,14 @@ Read `Version.__lt__` line by line. Why numeric parts compare first,
 why a prerelease sorts before the release, and why the comparison is
 deliberately simpler than full semver.
 
-## 3. `read_local_version()` and the version source of truth
+## 3. `_version_at()` and the version source of truth
 
-The function reads `ytmusic_cli.services.__version__`, which is the
-string every other part of the program already uses.
+Both versions come from git: `git show <commit>:ytmusic_cli/constants.py`
+for your HEAD and for origin/main's commit. Not from the running
+process: its modules were imported before the update and never change,
+so a check after the merge would always see the old version. The first
+version of this code read `services.__version__` and so refused every
+real update after the pull, before install.py could run.
 
 ## 4. `_run()` and the streaming model
 
@@ -33,7 +37,11 @@ progress. No shell=True, ever. Timeouts bound each step.
 
 `_check_not_root` and `_check_repo_permissions` mirror the launcher's
 safeguards. `apply_update` re-runs every gate immediately before
-mutating. `git pull --ff-only` aborts on conflict.
+mutating, and refuses if HEAD moved since `check()`. `check()` records
+the commit it read the new version from; `apply_update()` does not fetch
+again but runs `git merge --ff-only <that commit>` and confirms HEAD
+landed there before `install.py` runs, so what is installed is exactly
+what the user was shown.
 
 ## 6. `check()` vs `apply_update()`
 

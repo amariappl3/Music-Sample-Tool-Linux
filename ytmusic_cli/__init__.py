@@ -61,6 +61,9 @@ MODULE MAP (15.0.2)   (the window, ytmusic_gui, has its own map in its __init__.
     convert.py        -          changing audio files to another format (ffprobe checks,
                                  ffmpeg re-encodes, Keep / Replace)
     commands_convert.py 14       `convert`
+    updates.py        -          `update` and the window's Update button: check
+                                 the remote, fast-forward to the checked commit,
+                                 re-run install.py
     services.py       -          the shared core the window uses: search,
                                  play, the player and the queue, as data
     cli.py            13, 15     argparse and main()
