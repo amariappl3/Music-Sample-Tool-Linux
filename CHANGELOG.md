@@ -178,13 +178,20 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
     - CHG  tools/check_copies.py ignores REVIEW.md (a git-ignored scratch file
            that only one copy has); it was listed as a difference between
            copies, which failed when only one copy had it.
-    - SEC  The launcher also looks at the private environment's own start-up
-           files (.venv/bin, and in site-packages the .pth files,
-           sitecustomize.py and usercustomize.py): Python runs them before
-           the program's checks can. For now a file that others can change
-           only prints a warning; the program still starts. `./ytmusic
-           selfcheck` refuses a tests/ folder (or self-check script) that
-           others can change, as it does for the entry file.
+    - SEC  Python's own start-up files (.pth, sitecustomize.* and
+           usercustomize.* in the private environment's site-packages) can
+           no longer run before the program's checks. The launcher starts
+           Python with -I -S (isolated; no site-packages, no start-up
+           files yet). The entry file then checks every site-packages
+           folder Python would add (the environment's, the user's if
+           enabled, the system's if pyvenv.cfg says so) and those files:
+           one that others can change is REFUSED, by name, before it ran.
+           Only then does it call site.main(), which adds the folders and
+           runs the files. Before, this was only a warning from the launcher
+           (.venv/bin still is). `./ytmusic selfcheck`, which must start
+           Python normally, refuses those files in the shell first, and
+           refuses a tests/ folder (or self-check script) that others can
+           change, as it does for the entry file.
     - SEC  The background downloader starts Python with -I, so no PYTHON*
            variable and no user folder can steer it. The look-ahead helper
            keeps -P: given -I as well, the speed test's "skip: the next
