@@ -43,7 +43,10 @@ MODULE MAP (15.0.2)   (the window, ytmusic_gui, has its own map in its __init__.
     login_errors.py   8          which errors a login can fix, the loud
                                  "unrecognised error" warning, the
                                  "retry with a login?" question
-    download.py       6, 8       yt-dlp downloads, one track, --wait
+    download_types.py 8          the small data containers of a download run
+    ytdlp_run.py      6, 8       running yt-dlp and ffmpeg, the yt-dlp and mpv version checks
+    library_moves.py  8          moving a file into the library, its undo, the sweep of leftovers
+    download.py       8          one track, download_tracks, --wait
     ytmusic_api.py    12         the YouTubeMusic class (network calls)
     downloader_state.py 8b       the downloader's state files, the banners
     downloader_client.py 8b      reaching the downloader: its socket, the
