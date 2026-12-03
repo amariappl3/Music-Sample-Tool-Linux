@@ -63,7 +63,7 @@ SECTIONS (each result line starts with its letter and number)
        ... plus tests/test_14_speed.py: a local track starting to play, the
        skip, encoding a 3-minute track, re-tagging (with --network a real
        search and download); slow is a WARN, not a FAIL
-    U  15.0.1: the shared core (tests/test_14_core.py), anonymous-first
+    U  15.0.2: the shared core (tests/test_14_core.py), anonymous-first
        logins (tests/test_14_logins.py) and the window
        (tests/test_14_gui.py, skipped without PySide6); YouTube Music,
        yt-dlp and AcoustID answers replayed offline, damaged answers
@@ -1747,7 +1747,7 @@ try:
                     result("OBSOLETE", f"{name}: {label}", OBSOLETE[label])
 
     # ====================================================================== U
-    if section("U", "15.0.1: the shared core and the window"):
+    if section("U", "15.0.2: the shared core and the window"):
         # U1-U7: the current test files, each line "PASS ..." / "FAIL ..." (indented or not).
         for name, limit in (("test_14_core.py", 300), ("test_14_logins.py", 300),
                             ("test_14_gui.py", 300), ("test_14_youtube.py", 300),
@@ -1762,7 +1762,7 @@ try:
                             ("test_14_answers.py", 120), ("test_14_interrupts.py", 300),
                             ("test_14_job_logs.py", 120), ("test_14_notes.py", 300),
                             ("test_15_0_2.py", 600), ("test_14_review_fixes.py", 300),
-                            ("test_updates.py", 300)):
+                            ("test_updates.py", 300), ("test_14_state_safety.py", 300)):
             run_test_file(name, limit)
 
         # U4: `gui` without a desktop session: one clear line, no Qt crash.
