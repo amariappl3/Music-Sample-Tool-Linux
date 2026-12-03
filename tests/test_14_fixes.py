@@ -847,6 +847,7 @@ class _Plan:
     tracks = [object()]
     artist_map = album_map = track_number_map = {}
     track_total = None
+    podcast_ids: set[str] = set()
 
 
 class _YT:
