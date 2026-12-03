@@ -136,16 +136,6 @@ From the package folder:
 
     ./ytmusic selfcheck
 
-- **From the tool itself.** `./ytmusic update` checks origin/main,
-  asks, then installs exactly the commit it showed you and re-runs
-  `install.py` for you. The
-  window does the same under **File > Check for updates ...** and the
-  **Update** button on the status bar. Both refuse a dirty tree, the
-  wrong branch, root, or a package folder another account can change,
-  and re-run every check just before changing anything. `./ytmusic update --check`
-  reports the status without changing your copy (it does fetch);
-  `./ytmusic update --dry-run` says what would be installed. See `./ytmusic help update`.
-
 This runs the offline self-check (`tests/stress_15_0_2.py --quick --offline`).
 It replays saved YouTube answers, so it needs no network. Add `--only C,D` to
 run some sections, or `--log out.txt` to save the report.
@@ -188,6 +178,14 @@ If the package came from git, update it like this:
 
 - Your music library and saved logins are outside the repository (see `.gitignore`), so `git pull` does not touch them.
 - If `git status` lists files you changed, save or commit them first, or `git pull` may refuse.
+- **From the tool itself.** `./ytmusic update` fetches the newest
+  version from the project's address, asks, then installs it and runs
+  `install.py` for you. The window does the same under **File > Check
+  for updates ...** and the **Update** button on the status bar. Only a
+  newer version signed by a key in `update-signers` is installed, and
+  never over uncommitted changes to tracked files.
+  `./ytmusic update --check` only reports; `./ytmusic update --dry-run`
+  runs every check and stops. See `./ytmusic help update`.
 - The `updates/` folder has the notes for each version.
 
 ## Updating the libraries

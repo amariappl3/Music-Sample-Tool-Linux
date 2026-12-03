@@ -1,139 +1,107 @@
 # Chapter: Updating from the tool itself
 
 Overview: Beginner Guide, chapter "ytmusic_cli/updates.py",
-"ytmusic_gui/update_dialog.py", "ytmusic_cli/cli.py (`update`)".
+"ytmusic_cli/commands_update.py", "ytmusic_gui/update_dialog.py".
 
 This chapter is the outline the Word/PDF guide is authored from. It
-introduces the update feature - a new `update` command and an Update
-button in the window - and walks through the code that makes it work.
+introduces the update feature (an `update` command and an Update
+button in the window) and walks through the code that makes it work.
 
 ## 1. Why an update engine is its own module
 
-The update feature could have lived in cli.py (for the command) and
-main_window.py (for the button). It does not. It lives in
-ytmusic_cli/updates.py, and both front ends call it.
+The command (`commands_update.py`) and the button (`main_window.py`,
+through `services.check_updates` and `services.apply_update`) only ask
+and show. Every decision is in `ytmusic_cli/updates.py`, so the two
+cannot drift apart. It imports nothing from the window, so it is the
+same file in the Linux and Mac copies; what differs (the address, the
+trusted folders for git) is in `constants.py`.
 
-## 2. `Version` and semver comparison
+## 2. Where an update comes from: `UpdateSource`
 
-Read `Version.__lt__` line by line. Why numeric parts compare first,
-why a prerelease sorts before the release, and why the comparison is
-deliberately simpler than full semver.
+`default_source()` reads `UPDATE_URL`, `UPDATE_BRANCH` and
+`UPDATE_SIGNERS_NAME` from constants.py. Why the address is fixed in
+the code rather than taken from `.git/config`'s `origin`: whoever can
+change that file, or `~/.gitconfig` (`url.*.insteadOf`), could
+otherwise choose what the update installs. The tests pass their own
+`UpdateSource` that points at a local repo.
 
-## 3. `_version_at()` and the version source of truth
+## 3. `_Git`: running git safely
 
-Both versions come from git: `git show <commit>:ytmusic_cli/constants.py`
-for your HEAD and for origin/main's commit. Not from the running
-process: its modules were imported before the update and never change,
-so a check after the merge would always see the old version. The first
-version of this code read `services.__version__` and so refused every
-real update after the pull, before install.py could run.
+Read `_Git.__init__` and `_clean_env()`. git is found with
+`hardening._resolve_tool` (the same rule as mpv and ffmpeg), every
+`GIT_*` variable is removed, the system and user settings are ignored,
+and each call gets `-c` settings that turn off hooks, fsmonitor and
+submodules and allow one protocol only. Why each one matters: git can
+run programs named in its settings, and a pull runs hooks.
 
-## 4. `_run()` and the streaming model
+## 4. `_run()`: output as it arrives, and a timeout that works
 
-`Popen` and reading `stdout` line by line, so the GUI can show
-progress. No shell=True, ever. Timeouts bound each step.
+A reader thread forwards each line; the main thread waits with a
+timeout. Why reading in the main thread would not work: `for line in
+proc.stdout` blocks until the program ends, so a timeout checked
+afterwards never fires. On a timeout the whole process group is killed.
+`stdin` is `/dev/null`, so nothing can wait at a password prompt.
 
-## 5. The safety gates
+## 5. The versions: `Version` and `_version_at()`
 
-`_check_not_root` and `_check_repo_permissions` mirror the launcher's
-safeguards. `apply_update` re-runs every gate immediately before
-mutating, and refuses if HEAD moved since `check()`. `check()` records
-the commit it read the new version from; `apply_update()` does not fetch
-again but runs `git merge --ff-only <that commit>` and confirms HEAD
-landed there before `install.py` runs, so what is installed is exactly
-what the user was shown.
+`Version` is a `NamedTuple` of three numbers, so `<`, `<=` and `==`
+just work (1.2.10 is after 1.2.9). `_version_at(git, rev)` reads the
+version from a commit with `git show`, never from the running program:
+after a merge the running program still has the old version in memory.
 
-## 6. `check()` vs `apply_update()`
+## 6. The safety gates
 
-Why `check()` only runs `git fetch`, and why `apply_update()` is
-separate. A front end can call `check()` freely.
+Read `_gates()` and `_repo_problem()`. Not root; the package folder,
+every folder above it and everything in it (`.git` and its hooks
+included, `.venv` excepted) safe from other accounts, by
+`constants._library_problem`'s rule; a signers file; on main; no
+change to a tracked file. Why untracked files are allowed: a
+fast-forward never overwrites one (git refuses instead), and Finder
+writes `.DS_Store` files.
 
-## 7. The CLI `update` verb
+## 7. `check()`: one commit, recorded
 
-Read `_cmd_update` in cli.py and the `update` subparser.
+The gates first (nothing is fetched when they refuse). Then one branch
+is fetched into a private ref, and its commit is recorded in
+`UpdateStatus.commit`. It is offered only when it is newer by version,
+a fast-forward, and signed by a key in your `update-signers` (git
+`verify-commit` with an ssh allowed-signers file). Why the signers file
+comes from your copy: the fetched copy could list any key.
 
-## 8. The GUI button and progress dialog
+## 8. `apply_update()`: install exactly what was checked
 
-Read `main_window.update_app()` and `update_dialog.py`.
+Under a lock (`flock` on a file in `.git`), every gate again, the
+downloader not running, HEAD unchanged since the check, the signature
+again. Then `git merge --ff-only <commit>` (no second fetch: the
+server may have moved on), a check that HEAD is that commit with the
+offered version, and `install.py`. If `install.py` fails, `_roll_back`
+puts the folder back and `install.py` runs again so the libraries match.
 
-## 9. Failure taxonomy
+## 9. The command and the window
 
-`UpdateBlocked` vs `UpdateFailed`: "the user must act" vs "retry may
-work".
+`commands_update._cmd_update`: the exit codes (0, 2, 3, and 10 for
+"waiting"; 1 stays "error"), why `--json` needs `--check`, `--dry-run`
+or `--yes`, and why asking needs a terminal (`_confirm_update`, the
+same pattern as `convert --replace`).
 
-## 10. Testing
+`main_window.update_app()`: the check and the install run on their
+own runner, lines arrive through the `update_line` signal (sent on
+the runner's thread, delivered in order on the window's thread), and
+the window cannot be closed while an update runs. After an install the
+panels are turned off until the window is reopened.
 
-Read `tests/test_updates.py`. It follows the project's test
-convention and is run as part of `./ytmusic selfcheck`.
+## 10. Failure taxonomy
 
-cd ~/Documents/Programming/ytmusictool-linux
+`UpdateBlocked`: a gate refused and nothing was changed (exit 2).
+`UpdateFailed`: a step failed or timed out; the message says what
+state the folder was left in (exit 3).
 
-python3 - <<'PYEOF'
-from pathlib import Path
+## 11. Testing
 
-path = Path("docs/beginner-guide-updates.md")
-text = path.read_text(encoding="utf-8")
-
-marker = "## Appendix: How these patches were applied"
-
-appendix = """## Appendix: How these patches were applied
-
-This appendix records how the update feature landed in the Linux tree,
-because the first attempts lost several hours to a problem worth naming.
-
-### What did not work
-
-The feature was first sent as a series of `git format-patch` mailboxes
-(`Patch2_Linux.patch`, `Patch3_Linux.patch`, `Patch4_Linux.patch`),
-each a proper RFC 2822 message with `From:`, `Subject:`, `---`, a stat
-block and `diff --git` hunks. `git am --3way` was the intended applier.
-It failed every time, with three different messages:
-
-- `error: patch fragment without header at line N: @@ ...` — a second
-  `@@` hunk under a `diff --git` block that did not re-open the file.
-- `error: corrupt patch at line N` — `--3way` could not find the
-  `index <old>..<new> <mode>` line it needs to build a fake ancestor.
-- `fatal: previous rebase directory .git/rebase-apply still exists but
-  mbox given.` — the previous failed `git am` had not been cleared.
-
-Each one was fixable in isolation. Together they were a trap: a
-hand-built mailbox is fragile to copy, to line endings, to a missing
-blank line, and to a moving tree. `git am` is designed for patches a
-machine generated from a tree the applier has, not for a hand-assembled
-mailbox from a chat message.
-
-### What did work
-
-Three plain commands, repeated per file, each with a check after it:
-
-1. **`git mv OLD NEW`** for the renames
-   (`15.0.1_Linux.py` → `15.0.2_Linux.py`, `stress_15_0_1.py` →
-   `stress_15_0_2.py`, `test_15_0_1.py` → `test_15_0_2.py`). Git records
-   the rename; no diff header, no `similarity index`, no `rename from`
-   is typed.
-
-2. **`sed -i 's/old/new/' FILE`** for the one-line changes
-   (`__version__ = ...`, `_ENTRY_NAME = ...`, the three `ENTRY = PROJECT
-   / ...` lines, the test-file docstring). One line, one replacement, no
-   hunk header, no context line to keep in sync.
-
-3. **`python3 - <<'PYEOF' ... PYEOF`** for the multi-line block
-   insertions (`CHANGELOG.md` entry, `QUICK START.md` bullet, `README.md`
-   line, the new `docs/beginner-guide-updates.md`). The script reads the
-   file, checks whether the block is already present (idempotent), and
-   inserts it at a named anchor. Re-running is safe.
-
-For the code edits (the `services.py` splice, the `update_dialog.py` new
-file, the `main_window.py` splice), the same three steps applied: write
-the file with a heredoc, or find the anchor line and insert above or
-below it.
-
-### The three checks after every edit
-
-After each edit, run all three. They catch a different class of mistake,
-and skipping one is how the first few attempts went wrong:
-
-```bash
-python3 -m py_compile FILE           # syntax
-./ytmusic --version                  # imports work, launcher picks up new name
-./ytmusic gui &                      # the window loads the new code
+Read `tests/test_updates.py`. It builds, inside the project folder, a
+bare repo as the server, a release folder that pushes ssh-signed
+commits to it, and installed copies cloned from it, then installs end
+to end: a newer signed release, the server moving on after the check,
+a planted hook, unsigned and wrongly signed commits, an older version,
+a failing `install.py`, the lock, and the timeouts. Run it with
+`python tests/test_updates.py`.

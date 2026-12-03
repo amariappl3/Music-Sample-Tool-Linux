@@ -459,56 +459,69 @@ More detail: `{prog} help playback`, `help queue`, `help download`,
     "update": """\
 UPDATE
 
-    {prog} update                check for an update, then (with confirmation)
-                                 install exactly the commit it checked and
-                                 re-run install.py
-    {prog} update --check        report the status; exit 1 when a newer
-                                 version is on the remote, 0 when up to date
-    {prog} update --yes          apply without asking (for scripts)
-    {prog} update --dry-run      check, then say what would be installed;
-                                 change nothing else
+    {prog} update                check; if a new version is waiting, ask, then install it
+    {prog} update --check        only report (exit 10 when an update is waiting)
+    {prog} update --dry-run      run every check the install runs, then stop
+    {prog} update --yes          install without asking (needed with --json,
+                                 or when there is no terminal to ask in)
 
-The remote is origin/main. Both versions are read from git, from
-ytmusic_cli/constants.py in your commit (HEAD) and in origin/main's
-commit, never from the program already running. Nothing is guessed: if
-the remote cannot be reached, the command says so and does not update.
-Checking runs `git fetch`, so even --check and --dry-run use the network.
+The window does the same: File > Check for updates ..., or the Update
+button on the status bar.
+
+WHERE UPDATES COME FROM
+    One branch (main) of one fixed address, UPDATE_URL in
+    ytmusic_cli/constants.py, over https. Your .git/config (its
+    `origin`), ~/.gitconfig and /etc/gitconfig are not used, so they
+    cannot point the update somewhere else.
+
+WHAT IS INSTALLED
+    Only a commit that is
+      - signed by an ssh key listed in update-signers (the copy of that
+        file you already have, never the one being fetched),
+      - a newer version than yours (an older one is refused), and
+      - a fast-forward of your copy (your own commits are never lost).
+    New commits that keep the same version are not installed: an update
+    is a new version.
 
 SAFETY
-    An update is refused, with one sentence saying why, when any of
-    these is true:
-      - the working tree has uncommitted changes (commit or stash first)
-      - HEAD is not on main
-      - the program is running as root
-      - the package folder (or a parent up to your home) can be changed
-        by another account (mirrors the launcher's check)
-      - the remote is unreachable
-      - your copy has commits origin/main does not (not a fast-forward)
-    Every gate is checked again immediately before changing anything,
-    and the update is refused if your commit moved since the check.
+    An update is refused, with one sentence saying why, when:
+      - it runs as root
+      - the package folder, a folder above it, or anything inside it
+        (.git and its hooks included, .venv excepted) is a link, belongs
+        to another account, or can be changed by another account
+      - update-signers is missing
+      - you are not on main, or a tracked file has uncommitted changes
+        (untracked files are fine)
+      - another update is running, or the background downloader is
+        running (stop it: {prog} download --stop)
+    Everything is checked again just before the install, and the commit
+    that was checked is the one installed: nothing is fetched twice.
 
 WHAT IT DOES
-    The check fetches once and remembers two commits: yours and the
-    origin/main commit it read the new version from (shown when it asks).
-    1. git merge --ff-only <that commit>  (no second fetch, so what is
-       installed is exactly what you were shown)
-    2. confirm the code is now at that commit; otherwise install.py
-       is not run
-    3. python install.py  (streams its output)
-    4. say "Restart the app to use it."
-    If a step fails, it says where the code is now and the command that
-    finishes the install or goes back.
+    1. git merge --ff-only <the checked commit>
+    2. confirm the folder is that commit, with the version offered
+    3. python install.py (its output is shown as it runs)
+    4. if install.py fails: put the folder back on your old commit and
+       run install.py again, so the libraries match the code
+    Then close and reopen the program (the window turns searching and
+    downloading off until you do, so old and new code never mix).
 
-    The GUI button (File > Check for updates ... or the Update button on
-    the status bar) runs the same code, with the same gates and the same
-    checks, so the terminal and the window cannot drift apart.
+    git is run from /usr/bin or /usr/local/bin, with hooks off, no
+    submodules and no questions; each step has a time limit.
+
+SIGNING A RELEASE (for whoever publishes updates)
+    ssh-keygen -t ed25519 -f ~/.ssh/ytmusic-release
+    Put one line in update-signers:
+        you@example.com namespaces="git" <the contents of ~/.ssh/ytmusic-release.pub>
+    Commit it, then sign each release commit:
+        git -c gpg.format=ssh -c user.signingkey="$HOME/.ssh/ytmusic-release" commit -S ...
 
 EXIT CODES
-    0   up to date, or updated
-    1   an update is available (--check only)
-    2   blocked (see SAFETY above)
-    3   the update started but did not finish; the message says where
-        the code is and how to finish or go back
+    0   up to date, installed, or cancelled
+    2   refused (nothing was changed)
+    3   failed (the message says what state the folder is in)
+    10  an update is waiting (--check only)
+    1   any other error, as for every command
 
 See also: {prog} help overview (the Updating section).
 """,

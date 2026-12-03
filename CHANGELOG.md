@@ -59,44 +59,56 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
 
 ## CHANGES IN 15.0.2 (over 15.0.1) — updating from the tool itself: an `update` command and a window button
 
-    - NEW  `update` command (`./ytmusic update`): checks origin/main
-           for a newer version, asks (showing the commit), then
-           fast-forwards to exactly that commit and runs
-           `python3 install.py`. Flags: `--check` (status only; exit 1
-           when behind), `--yes` (no prompt), `--dry-run` (say what
-           would happen, change nothing). Exit codes: 0 up to date /
-           updated, 1 update available (--check), 2 blocked, 3 failed.
-           Help topic `help update`.
+    - NEW  `update` command (`./ytmusic update`): fetches the newest
+           version from the project's fixed address, asks, then
+           fast-forwards to exactly that commit and runs install.py.
+           `--check` (report only; exit 10 when an update is waiting),
+           `--dry-run` (run every check the install runs, change
+           nothing), `--yes` (no question; needed with --json or with no
+           terminal). Exit codes: 0 up to date / installed / cancelled,
+           2 refused (nothing changed), 3 failed, 10 waiting (--check);
+           1 stays "error" as for every command. With --json, progress
+           goes to stderr and one JSON object to stdout. `help update`.
     - NEW  File > Check for updates ... in the window, and an Update
-           button on the status bar, both running the same code as the
-           `update` command through ytmusic_cli/updates.py. A progress
-           dialog streams every line of `git` and `install.py` as it
-           arrives; on success it says to close and reopen the window.
-    - SEC  Every safety gate that the launcher and the installer already
-           enforce is enforced here too: no dirty tree, no branch other
-           than main, no root, no group/world-writable package folder.
-           Each gate is checked again immediately before changing
-           anything, and the update is refused if HEAD moved since the
-           check. The check fetches once and records the origin/main
-           commit it read; the update does not fetch again, merges that
-           commit with --ff-only, and runs install.py only if HEAD is
-           then exactly that commit. A copy with commits the remote
-           lacks is refused. Both versions are read from git, not from
-           the running program. An unreachable remote is reported and
-           the command stops; nothing is guessed.
-    - CHG  ytmusic_cli/updates.py is the single source of truth for
-           checking and applying an update, so the CLI and the GUI
-           cannot drift apart. No GUI import; a test asserts it.
-           tests/test_updates.py covers semver, the safety gates,
-           `--dry-run` (no install.py call), an offline remote, a
-           blocked status returning exit 2 without side effects, and
-           real updates from a local bare remote: the checked commit is
-           installed even if the remote moved on, a moved HEAD and a
-           diverged copy are refused, and a failing install.py says how
-           to finish or go back.
-    - CHG  The entry file was renamed (15.0.1_Linux.py
-           -> 15.0.2_Linux.py), constants._ENTRY_NAME, and the test file
-           names.
+           button on the status bar, running the same code. The check
+           and the install run on their own runner (searches are not
+           held up), and every line reaches the update window as it
+           arrives. The window cannot be closed while an update runs.
+           After an install, searching, downloading and browsing are
+           turned off until the window is closed and reopened, so old
+           and new code never mix.
+    - SEC  Only a genuine update is installed: it is fetched from
+           UPDATE_URL in constants.py (never .git/config's origin), and
+           its commit must be signed by an ssh key listed in
+           `update-signers`, read from the copy already installed. It
+           must have a newer version (an older one is refused) and be a
+           fast-forward of your copy.
+    - SEC  What is installed is what was checked: the check records the
+           commit, and the install merges exactly that commit (no second
+           fetch), then confirms HEAD and its version before running
+           install.py. If install.py fails, the folder is put back on the
+           old commit and install.py runs again.
+    - SEC  git runs by its full path from a trusted folder, with GIT_*
+           variables removed, /etc/gitconfig and ~/.gitconfig ignored,
+           hooks and fsmonitor off, no submodules, only the one protocol
+           needed, and no input (it cannot wait at a password prompt).
+           Every program has a timeout that is really enforced. The
+           package folder, every folder above it and everything inside
+           it (.git included, .venv excepted) must be safe from other
+           accounts. A lock stops two updates at once, and an update is
+           refused while the background downloader runs.
+    - FIX  The window's start-up job (the start-up checks and the
+           YouTube client) runs again; a splice had moved it into a
+           docstring, so the window never became ready.
+    - CHG  ytmusic_cli/updates.py decides everything and is the same
+           file in the Linux and Mac copies (the address and trusted
+           paths are in constants.py). The `update` command is in
+           commands_update.py. tests/test_updates.py builds a local
+           server with signed releases and installs from it end to end.
+    - CHG  The 15.0.1 -> 15.0.2 rename was finished with
+           tools/bump_version.py (the self-check, install.py
+           --selfcheck, pyproject.toml and the docs still named
+           15.0.1 files).
 
 ## CHANGES IN 15.0.1 (over 15.0.0) — fixes from the code review: login copies, Python 3.14 only, queue and downloader state, child processes
 

@@ -1014,7 +1014,8 @@ check("S1 a pathlib.py planted beside the entry never runs", not _s1_marker.exis
 # b) a project folder another account can write to is refused (a planted file could be run by any import)
 _s1_project = _s1_dir / "project"
 shutil.copytree(PROJECT, _s1_project, ignore=shutil.ignore_patterns(
-    ".git", "__pycache__", "tests", ".*_cache", "docs", "updates", "tools"))
+    ".git", "__pycache__", "tests", ".*_cache", "docs", "updates", "tools",
+    ".venv", ".t13-*", ".tupd-*"))        # the private environment and other tests' scratch folders
 _s1_project.chmod(0o755)
 _s1_ok = subprocess.run([sys.executable, str(_s1_project / _s1_entry.name), "--version"],
                         capture_output=True, text=True, timeout=60, cwd=str(_s1_dir))

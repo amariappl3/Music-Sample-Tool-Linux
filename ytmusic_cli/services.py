@@ -8,8 +8,10 @@ import contextlib
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
+from . import updates
+from .updates import UpdateError, UpdateStatus
 from .constants import (
     __version__, _ALBUM_FILL_MODES, _DEFAULT_LIBRARY, _MAX_INPUT, _MAX_LIMIT, _RAW_ID_RE, AUDIO_FORMATS,
     AUDIO_CHANNELS, AUDIO_QUALITIES, AUDIO_SAMPLE_RATES, DOWNLOAD_KINDS, YTMusicWrapperError,
@@ -89,7 +91,7 @@ __all__ = [
     "CopyForms", "copy_forms", "listing_item",
     "CONVERT_FORMATS", "ConvertOptions", "ConvertResult", "FoundFiles", "convert_file", "convert_options",
     "find_audio_files", "replace_setting", "store_replace",
-    "check_updates", "apply_update", "UpdateStatus", "UpdateBlocked", "UpdateFailed",
+    "check_updates", "apply_update", "UpdateStatus", "UpdateError",
 ]
 
 
@@ -607,37 +609,24 @@ def login_remove_profile(name: str) -> None:
     _cookies_remove(argparse.Namespace(name=_strip_control(name).strip(), yes=True))
 
 
-# ---- updates: the window's "Check for updates" button ------------------
-# The same checks and the same pull-then-install as `./ytmusic update`.
-# Log lines from check() and apply_update() go to the caller's log=
-# callable; the window forwards them to its progress dialog and its log.
+# ---- updates: the window's Update button ----------------------------------
+# The same checks and the same install as `./ytmusic update` (updates.py decides everything).
 
-from . import updates as _updates  # noqa: E402  (kept next to the section it serves)
-from .updates import UpdateBlocked, UpdateFailed, UpdateStatus  # noqa: E402,F401  (re-exported)
+def check_updates(log: Callable[[str], None]) -> UpdateStatus:
+    """updates.check() for this copy: whether a newer, signed version is waiting; every line to `log`.
 
-
-def check_updates(log: Optional[Any] = None) -> UpdateStatus:
-    """The result of `./ytmusic update --check`, as data for the window.
-
-    `log` is an optional callable that receives every line as it arrives.
-    Raises UpdateError only for unexpected states; a normal "cannot
-    update" outcome is in the returned status.blocked_reason.
-    Called by: the window's Update button.
+    A refusal is in status.blocked_reason; UpdateError is raised only when git breaks.
+    Called by: check_work() (main_window.py).
     """
-    from pathlib import Path as _Path
-    repo = _Path(__file__).resolve().parent.parent
-    return _updates.check(repo, log=log)
+    return updates.check(log=log)
 
 
-def apply_update(status: UpdateStatus, *,
-                 log: Optional[Any] = None) -> int:
-    """Fast-forward to the commit `status` was checked at, then run `install.py`, streaming to `log`.
+def apply_update(status: UpdateStatus, log: Callable[[str], None]) -> int:
+    """updates.apply_update(): install the commit `status` names; 0 done, 2 refused, 3 failed.
 
-    Returns 0 ok, 2 blocked, 3 failed. The caller has already confirmed
-    with the user (a dialog in the window, a prompt in the CLI).
-    Called by: the window's Update button.
+    The window has already asked. Called by: apply_work() (main_window.py).
     """
-    return _updates.apply_update(status, log=log or print)
+    return updates.apply_update(status, log=log)
 
 
 # ---- lookups, suggestions, charts and help: the window's Browse and Help tabs
