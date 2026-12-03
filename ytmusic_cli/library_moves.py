@@ -20,6 +20,7 @@ from typing import Any, Optional
 from .constants import CONVERT_TEMP_RE, FALLBACK_ALBUM, FALLBACK_ARTIST, YTMusicWrapperError
 from .hardening import _clamp_text
 from .job_notes import note
+from .state_files import _move_no_replace
 from .storage import _normalize_category, LibraryIndex
 from .download_types import TrackTask, _TrackNames, _TrackResult
 
@@ -101,14 +102,19 @@ class _MoveUndo:
 
 
 def _put_back(backup: Optional[Path], replace_path: Optional[Path]) -> None:
-    """Move a replaced file's backup back to its name. A failure is said loudly; the backup is kept.
+    """Move a replaced file's backup back to its name, never overwriting. A failure is said loudly.
 
+    If another file took the name meanwhile (another job, another program), that file stays and the
+    backup is kept under its hidden name (the leftover sweep removes it later, as the name is in use).
     Called by: _move_into_library(), _undo_move().
     """
     if backup is None or replace_path is None:
         return
     try:
-        os.replace(backup, replace_path)
+        _move_no_replace(backup, replace_path)
+    except FileExistsError:
+        note(f"  [undo] did not put the old file back: {replace_path} is now another file, which is kept; "
+             f"the old file is at {backup}")
     except OSError as exc:
         note(f"  [undo] could not put the old file back; it is kept at {backup}: {exc}")
 
@@ -201,8 +207,8 @@ def sweep_leftovers(library_root: Path, *, now: Optional[float] = None) -> list[
         free, the backup is put back; if it is in use, the new file is there and the
         backup is deleted.
     Only items YOU own are touched (a file with such a name made by another account is left, and said so).
-    Putting a backup back never overwrites: it links the backup to the original name, which fails if that
-    name has been taken in the meantime (then the new file stays and the backup is deleted).
+    Putting a backup back never overwrites (state_files._move_no_replace, which also works on file systems
+    without hard links): if the name has been taken in the meantime, the new file stays and the backup is deleted.
     Links are never followed or removed. Every action and every failure is reported with
     note(). Returns the actions taken. Called by: download_tracks(), DownloaderSession._sweep_once().
     """
@@ -271,13 +277,11 @@ def sweep_leftovers(library_root: Path, *, now: Optional[float] = None) -> list[
                 if backup is not None:
                     original = here / backup.group(1)
                     try:
-                        # A hard link fails if the name is taken, so a file that appeared since is never overwritten.
-                        os.link(path, original, follow_symlinks=False)
+                        _move_no_replace(path, original)   # a file that appeared since is never overwritten
                     except FileExistsError:
                         path.unlink()
                         actions.append(f"deleted the leftover {path}")
                     else:
-                        path.unlink()
                         actions.append(f"put the old file back at {original}")
                 else:
                     path.unlink()

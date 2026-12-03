@@ -859,7 +859,8 @@ SECURITY
     "queue": """\
 queue - persistent editable queue backed by mpv's playlist
 
-    {prog} queue add TARGET [--kind song|album|playlist]
+    {prog} queue add TARGET [--kind song|album|playlist|podcast] [--index N]
+                            [--limit N] [--order newest|oldest]
     {prog} queue list [--watch]     numbered; '>' marks the playing track; a track
                                     whose stream link yt-dlp refused says so
     {prog} queue list --refusals    the saved log of refused stream links
@@ -883,6 +884,12 @@ queue - persistent editable queue backed by mpv's playlist
     dying. Downloaded tracks are played from disk; if a downloaded file
     is later deleted the entry falls back to streaming.
 
+    --kind podcast   adds a show's episodes (up to --limit); a song ID
+                     or search result that is an episode is added as a song.
+    --order newest|oldest
+                     for a podcast: which episodes go first. Without it you
+                     are asked; with no one to ask (a script, --json) the
+                     newest go first. Ignored for other kinds.
     --start N        begin at entry N (1-based); earlier entries stay
                      in the playlist.
     --no-clear       append to a running playlist instead of replacing.
@@ -1382,7 +1389,7 @@ def _help_text(topic: Optional[str] = None) -> str:
     """The text of one help topic (default: overview), ready to show.
 
     "{version}" becomes the program version, "{prog}" in the text becomes the command name (constants.PROG): the
-    file name run with python, for example "python 15.1.0_Linux.py".
+    file name run with python, for example "python 15.1.1_Linux.py".
     and "{prog_file}" just the file name. The overview ends with the list
     of topics. Called by: _print_help(), services.help_text() (the window).
     """

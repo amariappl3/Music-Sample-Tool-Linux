@@ -12,12 +12,12 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, Optional
 
 from .constants import (
-    _ALBUM_BROWSE_PREFIX, _DEFAULT_LIBRARY, _EPISODE_BROWSE_PREFIX, _EPISODE_VIDEO_TYPE, _MAX_INPUT,
+    _ALBUM_BROWSE_PREFIX, _DEFAULT_LIBRARY, _EPISODE_VIDEO_TYPE, _MAX_INPUT,
     _MAX_PROMPT_INVALID, _PODCAST_BROWSE_PREFIX, AUDIO_QUALITIES, PROG,
     YTMusicWrapperError, quality_problem,
 )
 from .hardening import (
-    _clamp_text, _looks_like_id_or_url, _validate_prompt_input, extract_id, song_url,
+    _clamp_text, _looks_like_id_or_url, _validate_prompt_input, episode_video_id, extract_id, song_url,
 )
 from .tagging import _acoustid_ready, _ask_custom_metadata
 from .downloader_state import _notice_active, _notice_set
@@ -56,6 +56,17 @@ class DownloadPlan:
     podcast_ids: set[str] = field(default_factory=set)
 
 
+def _mark_episode(yt: YouTubeMusic, plan: DownloadPlan, vid: str, *, fallback: str) -> None:
+    """Save one episode as a podcast does: under Podcasts/<show>/, with the show as its album.
+
+    The show is looked up (YouTubeMusic.episode_show()), so a single episode lands in the same folder as
+    `download --kind podcast` puts the whole show; `fallback` is used only when YouTube Music does not say.
+    Called by: _collect_download().
+    """
+    plan.podcast_ids.add(vid)
+    plan.album_map[vid] = yt.episode_show(vid) or fallback
+
+
 def _collect_download(yt: YouTubeMusic, target: str, kind: str, *, index: int = 1,
                       limit: int = 100, album_fill: Optional[str] = None,
                       interactive: bool = False, use_last: bool = False, refresh: bool = False,
@@ -67,7 +78,7 @@ def _collect_download(yt: YouTubeMusic, target: str, kind: str, *, index: int = 
                          offered when tracks are hidden) + _complete_album()
         kind "playlist"  resolve_playlist(), up to `limit` tracks
         kind "podcast"   resolve_podcast(), up to `limit` episodes, newest first; saved under Podcasts/<show>/
-    A song ID that YouTube Music calls a podcast episode is saved the same way.
+    A song (an ID, or a search result) that YouTube Music calls a podcast episode is saved the same way.
     Returns (the client to use from here on, the plan). An album or a
     playlist with nothing playable gives an empty plan.tracks; the caller
     says so.
@@ -88,8 +99,7 @@ def _collect_download(yt: YouTubeMusic, target: str, kind: str, *, index: int = 
                 raise YTMusicWrapperError(
                     f"{vid!r} is a podcast, not a song or an episode. Use --kind podcast."
                 )
-            if vid.startswith(_EPISODE_BROWSE_PREFIX) and len(vid) == len(_EPISODE_BROWSE_PREFIX) + 11:
-                vid = vid[len(_EPISODE_BROWSE_PREFIX):]             # an episode's browse ID: its video ID is the rest
+            vid = episode_video_id(vid) or vid                      # an episode's browse ID: its video ID is the rest
             data = yt.get_song(vid)
             vd = data.get("videoDetails") or {}
             title = _clamp_text((vd.get("title") if isinstance(vd, dict) else "") or vid)
@@ -98,8 +108,7 @@ def _collect_download(yt: YouTubeMusic, target: str, kind: str, *, index: int = 
             artist_map[vid] = artist
             album_map[vid] = ""
             if isinstance(vd, dict) and vd.get("musicVideoType") == _EPISODE_VIDEO_TYPE:
-                plan.podcast_ids.add(vid)                           # the page names the show as author
-                album_map[vid] = artist
+                _mark_episode(yt, plan, vid, fallback=artist)
         else:
             results = yt.search_or_reuse(
                 target, "songs", max(index, 10),
@@ -124,6 +133,8 @@ def _collect_download(yt: YouTubeMusic, target: str, kind: str, *, index: int = 
             tracks.append((chosen.id, song_url(chosen.id), chosen.title))
             artist_map[chosen.id] = artist
             album_map[chosen.id] = chosen.album or ""
+            if chosen.type == "episode" or (isinstance(vd, dict) and vd.get("musicVideoType") == _EPISODE_VIDEO_TYPE):
+                _mark_episode(yt, plan, chosen.id, fallback=chosen.album or artist)
     elif kind == "album":
         yt, report = _album_report(yt, target)
         report = _complete_album(yt, report, album_fill, interactive=interactive)
@@ -157,7 +168,7 @@ def _collect_download(yt: YouTubeMusic, target: str, kind: str, *, index: int = 
 def _cmd_download(args: argparse.Namespace, use_json: bool) -> int:
     """The `download` command.
 
-    Step 1: build the track list from --kind (song, album or playlist).
+    Step 1: build the track list from --kind (song, album, playlist or podcast; an episode is a song).
     Step 2: queue it with the background downloader and return at once
             (section 8b); with --wait, hand it to download_tracks() and
             wait in this terminal instead.

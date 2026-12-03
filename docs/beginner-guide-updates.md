@@ -68,6 +68,14 @@ a fast-forward, and signed by a key in your `update-signers` (git
 `verify-commit` with an ssh allowed-signers file). Why the signers file
 comes from your copy: the fetched copy could list any key.
 
+Only an ssh signature counts. `gpg.format=ssh` sets how git *signs*, not
+how it *checks*: git picks the checker from the signature itself, so an
+OpenPGP signature would be checked by `gpg` against your own keyring
+and never against `update-signers`. So `_signed_by_listed_key()` first
+reads the raw commit and requires exactly one `gpgsig` header, an ssh
+one; `_Git` also points `gpg.openpgp.program` and `gpg.x509.program` at
+`/dev/null` and sets `gpg.minTrustLevel=fully`.
+
 ## 8. `apply_update()`: install exactly what was checked
 
 Under a lock (`flock` on a file in `.git`), every gate again, the

@@ -57,6 +57,39 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            caches modules, not the file you start). Measured here: 85-95 ms
            per start instead of 140-160 ms, before counting those imports.
 
+## CHANGES IN 15.1.1 (over 15.1.0) — review fixes: ssh-only update signatures, no-overwrite restores, podcast episodes
+
+    - SEC  An update must be signed with an ssh key from your update-signers file. Before, git chose how to
+           check a signature from the signature itself: an OpenPGP or X.509 signature was checked by gpg/gpgsm
+           against your own keyring and never against update-signers, so a release signed by any key there
+           (trust unknown) was installed. Now a commit must carry exactly one signature, an ssh one
+           (updates._signed_by_listed_key, checked before git is asked); gpg.program, gpg.openpgp.program and
+           gpg.x509.program are /dev/null (they cannot run); and trust "fully" (a listed signer) is required.
+    - SEC  Putting a file back never overwrites one that took its name in the meantime: the sweep's backup
+           restore, the undo of a download (library_moves._put_back) and a notes-bundle import all move with
+           state_files._move_no_replace (the system's exclusive rename: renameat2 RENAME_NOREPLACE on Linux,
+           renamex_np RENAME_EXCL on a Mac; else a hard link; else an O_EXCL placeholder). The new file stays.
+           15.1.0's hard-link-only restore failed every sweep on drives without hard links (exFAT, FAT32, SMB).
+    - FIX  An episode ID (MPED + an 11-character video ID) with no digit or "_" in it, about 1 in 8, was
+           taken as search words by `queue add`, `download` and the window's search box. Episode and MPSP
+           podcast IDs are now always read as IDs; `song`, `lyrics`, `related` and Browse accept an MPED... ID
+           (one helper: hardening.episode_video_id / extract_video_id).
+    - FIX  A single episode (by ID, or `search --kind episodes` then `download --use-last`) is saved under
+           Podcasts/<show>/, with the show looked up from the episode's page (YouTubeMusic.episode_show), the
+           same folder `download --kind podcast` uses. Before, a searched episode was saved as a song, and one
+           by ID was filed under the channel's name.
+    - FIX  `queue add --kind podcast --json` no longer shows the "which episodes first" menu (nor the album
+           gaps menu) at a terminal: --json never asks, as documented.
+    - FIX  A note's link counts as a podcast only when its path is /podcast/..., and a podcast's note key
+           drops the MPSP prefix, so one show has one key. Trace lines (YTMUSIC_TRACE) for note copies and the
+           show lookup name the kind and a count, never an ID or file name.
+    - HELP `help queue` lists --kind podcast and --order. Stale docstrings, "Called by" lines and window
+           tooltips now name podcasts and episodes; the shortcuts list says double-click opens an album.
+           parse_version's docstring example is a fixed version, so a version bump no longer breaks it.
+    - TEST An OpenPGP-signed release (a real key in your keyring) and a forged OpenPGP signature header are
+           both refused; every no-overwrite step is tested with a file racing for the name; episode IDs
+           without digits, searched episodes, and --json never asking.
+
 ## CHANGES IN 15.1.0 (over 15.0.2) — podcasts and episodes
 
     - NEW  Podcasts and episodes work like songs and albums. `search --kind
@@ -78,6 +111,13 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            whole podcast, so `play` points to `queue add --kind podcast`.
     - CHG  Queue and download kinds are now song, album, playlist, podcast. An older
            version that reads a "podcast" note drops it when it saves.
+    - SEC  The leftover sweep (library_moves.sweep_leftovers) only touches what you own: an old .yt-staging-*
+           folder, retag copy, index temp file or backup made by another account is left, and the log says so.
+           Putting a backup back no longer checks the name and then overwrites: it hard-links the backup to the
+           original name, which fails if a new file took that name in between (the new file stays; the backup is
+           deleted). A file system without hard links leaves the backup and says "could not clean up" (see 15.1.1).
+    - SEC  A notes bundle can no longer name a track path with a hidden part (".x") or one of the tool's own
+           temporary names (.yt-staging-*, backups, *.retag.* and *.notetag.* copies), on export or import.
 
 ## CHANGES IN 15.0.2 (over 15.0.1) — updating from the tool itself: an `update` command and a window button
 
@@ -239,13 +279,6 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            stopped, stays counted because YouTube may have received it (before, it was given back). A retry
            the budget refuses is not made, and its error names the failure that caused it. The safety buffer
            is 90% of each limit instead of 95% (the hard limit is unchanged; 90 searches per hour, not 95).
-    - SEC  The leftover sweep (library_moves.sweep_leftovers) only touches what you own: an old .yt-staging-*
-           folder, retag copy, index temp file or backup made by another account is left, and the log says so.
-           Putting a backup back no longer checks the name and then overwrites: it hard-links the backup to the
-           original name, which fails if a new file took that name in between (the new file stays; the backup is
-           deleted). A file system without hard links leaves the backup and says "could not clean up".
-    - SEC  A notes bundle can no longer name a track path with a hidden part (".x") or one of the tool's own
-           temporary names (.yt-staging-*, backups, *.retag.* and *.notetag.* copies), on export or import.
     - SEC  One job's login can no longer reach another job's mpv, or be deleted under it (window: several jobs run
            at once). The login handed to a new mpv is held for the thread that starts it (cookie_files._login_setting),
            not put into the process environment, where another job could read it or put back a stale value. The opened-login
