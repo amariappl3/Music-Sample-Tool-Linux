@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""stress_15_1_2.py — one program that stress-tests everything in 15.1.2.
+"""stress_15_1_3.py — one program that stress-tests everything in 15.1.3.
 
 RUN (as your normal account, in the venv you use for the tool):
-    python tests/stress_15_1_2.py                 everything offline (about 3-5 minutes)
-    python tests/stress_15_1_2.py --quick         fewer repetitions (about 1-2 minutes)
-    python tests/stress_15_1_2.py --real          also the old real-environment check
+    python tests/stress_15_1_3.py                 everything offline (about 3-5 minutes)
+    python tests/stress_15_1_3.py --quick         fewer repetitions (about 1-2 minutes)
+    python tests/stress_15_1_3.py --real          also the old real-environment check
                                             (real mpv, your runtime folder)
-    python tests/stress_15_1_2.py --real --network   ... plus real YouTube: search,
+    python tests/stress_15_1_3.py --real --network   ... plus real YouTube: search,
                                             play and one download
-    python tests/stress_15_1_2.py --network       also H15: YouTube's sign-in wording
+    python tests/stress_15_1_3.py --network       also H15: YouTube's sign-in wording
                                             is still one the tool recognises
-    python tests/stress_15_1_2.py --offline       use no network at all (skips H14)
-    python tests/stress_15_1_2.py --only C,D      just some sections (letters below)
-    python tests/stress_15_1_2.py --log out.txt   also save the full report and every
+    python tests/stress_15_1_3.py --offline       use no network at all (skips H14)
+    python tests/stress_15_1_3.py --only C,D      just some sections (letters below)
+    python tests/stress_15_1_3.py --log out.txt   also save the full report and every
                                             old suite's raw output to a file
-Run it from the project folder (YTMusicToolFiles/Final). It finds 15.1.2 by
+Run it from the project folder (YTMusicToolFiles/Final). It finds 15.1.3 by
 itself: one folder up from this file (tests/), or this file's own folder.
 Your old suites are in tests/legacy (or pass --legacy DIR); the adapter,
 compat_single_module.py, is next to this file. tests/legacy/retired holds
@@ -24,7 +24,7 @@ SAFE TO RUN
     Everything happens in throw-away folders (HOME, runtime folder, music
     library), so your real settings, saved logins, keyring, queue, library
     and your own gpg-agent are never touched. One short-lived folder,
-    .t13-XXXX, is made inside 15.1.2/ for the checks that need a folder of
+    .t13-XXXX, is made inside 15.1.3/ for the checks that need a folder of
     yours outside /tmp. All are deleted at the end. No network is used
     unless you pass --network, with ONE exception: H14 (pip-audit, known
     holes in your libraries) runs whenever pypi.org can be reached, because
@@ -53,7 +53,7 @@ SECTIONS (each result line starts with its letter and number)
     G  mpv's private folders and sockets, many at once; many yt-dlp
        children at once, each isolated and given only the listed environment
        variables (review L2); the account on the other end of a socket
-    H  15.1.2_Linux.py refusing code another account could change; libraries
+    H  15.1.3_Linux.py refusing code another account could change; libraries
        checked before loading; the launcher refusing a Python another account
        could swap (review L5); ffmpeg refusing playlists and streams posing
        as audio (review L4); the developer tools' committed lock (review L3);
@@ -70,7 +70,7 @@ SECTIONS (each result line starts with its letter and number)
        ... plus tests/test_14_speed.py: a local track starting to play, the
        skip, encoding a 3-minute track, re-tagging (with --network a real
        search and download); slow is a WARN, not a FAIL
-    U  15.1.2: the shared core (tests/test_14_core.py), anonymous-first
+    U  15.1.3: the shared core (tests/test_14_core.py), anonymous-first
        logins (tests/test_14_logins.py) and the window
        (tests/test_14_gui.py, skipped without PySide6); YouTube Music,
        yt-dlp and AcoustID answers replayed offline, damaged answers
@@ -97,8 +97,8 @@ SECTIONS (each result line starts with its letter and number)
        job logs (test_14_job_logs.py), notes (test_14_notes.py), the call
        budget with many programs at once (test_14_tracker.py), podcasts and
        episodes (test_14_podcasts.py) and the
-       15.0.1 checks that need a real gpg (tests/test_15_1_2.py); the review
-       podcast and --order fixes (tests/test_15_1_2_review.py); the fixes
+       15.0.1 checks that need a real gpg (tests/test_15_1_3.py); the review
+       podcast and --order fixes (tests/test_15_1_3_review.py); the fixes
        of the code review (tests/test_14_review_fixes.py: cookie copies only
        in memory, stop with waiting questions, an unsaved job report, Play
        queue next to an added entry, queue remove and mpv, the installer's
@@ -141,8 +141,8 @@ import time
 from pathlib import Path
 
 # ---------------------------------------------------------------- options
-ap = argparse.ArgumentParser(description="Stress test for 15.1.2 (see the top of this file).")
-ap.add_argument("project", nargs="?", help="folder holding 15.1.2_Linux.py and ytmusic_cli/ "
+ap = argparse.ArgumentParser(description="Stress test for 15.1.3 (see the top of this file).")
+ap.add_argument("project", nargs="?", help="folder holding 15.1.3_Linux.py and ytmusic_cli/ "
                 "(default: one folder up from this file)")
 ap.add_argument("--quick", action="store_true", help="fewer repetitions")
 ap.add_argument("--real", action="store_true", help="also run the old real-environment check")
@@ -161,21 +161,21 @@ _HERE = Path(__file__).resolve().parent
 
 
 def _holds_13(folder: Path) -> bool:
-    """True if `folder` has 15.1.2_Linux.py and the ytmusic_cli folder."""
-    return (folder / "15.1.2_Linux.py").is_file() and (folder / "ytmusic_cli").is_dir()
+    """True if `folder` has 15.1.3_Linux.py and the ytmusic_cli folder."""
+    return (folder / "15.1.3_Linux.py").is_file() and (folder / "ytmusic_cli").is_dir()
 
 
-# 15.1.2 is the folder given, else this file's own folder, else the one above it.
+# 15.1.3 is the folder given, else this file's own folder, else the one above it.
 PROJECT = (Path(OPT.project).resolve() if OPT.project
            else next((f for f in (_HERE, _HERE.parent) if _holds_13(f)), _HERE))
-ENTRY = PROJECT / "15.1.2_Linux.py"
+ENTRY = PROJECT / "15.1.3_Linux.py"
 # The adapter for the old suites: next to this file, or in any tests* folder of the project.
 ADAPTER = next((p for p in [_HERE / "compat_single_module.py",
                             *sorted(PROJECT.glob("tests*/compat_single_module.py"))] if p.is_file()),
                PROJECT / "tests" / "compat_single_module.py")
 if not _holds_13(PROJECT):
-    sys.exit(f"{PROJECT} does not hold 15.1.2_Linux.py and ytmusic_cli/.\n"
-             "Pass the folder that does, e.g.:  python tests/stress_15_1_2.py ~/path/to/folder")
+    sys.exit(f"{PROJECT} does not hold 15.1.3_Linux.py and ytmusic_cli/.\n"
+             "Pass the folder that does, e.g.:  python tests/stress_15_1_3.py ~/path/to/folder")
 if os.getuid() == 0:
     sys.exit("Run this as your normal account, not root: the ownership checks need it.")
 ONLY = set((OPT.only or "SABCDEFGHIJRLU").upper().replace(",", ""))
@@ -295,7 +295,7 @@ sys.path.insert(0, str(PROJECT))
 
 
 def cli(*args: str, timeout: float = 60, cwd: Path = WORK, env: dict | None = None):
-    """Run 15.1.2_Linux.py in the throw-away HOME. Returns (exit code, stdout+stderr, seconds)."""
+    """Run 15.1.3_Linux.py in the throw-away HOME. Returns (exit code, stdout+stderr, seconds)."""
     start = time.monotonic()
     try:
         done = subprocess.run([sys.executable, str(ENTRY), "--no-tracker", *args], capture_output=True,
@@ -626,7 +626,7 @@ OLD_PROGRAM = next((p for p in (PROJECT / "12.2.1.py", PROJECT.parent / "12.2.1.
 # ====================================================================== S
 try:
     if section("S", "Setup"):
-        out(f"  15.1.2 at   {PROJECT}")
+        out(f"  15.1.3 at   {PROJECT}")
         out(f"  Python      {sys.version.split()[0]} ({sys.executable})")
         out(f"  Mode        {'quick' if OPT.quick else 'full'}{', real' if OPT.real else ''}"
             f"{', network' if OPT.network else ''}; seed {OPT.seed}")
@@ -647,7 +647,7 @@ try:
     # ====================================================================== A
     if section("A", "Code integrity"):
         code, text, secs = cli("--version")
-        check("15.1.2_Linux.py starts and reports 15.1.2", code == 0 and "15.1.2" in text, text.strip()[:200], secs)
+        check("15.1.3_Linux.py starts and reports 15.1.3", code == 0 and "15.1.3" in text, text.strip()[:200], secs)
         for name in MODULES:
             start = time.monotonic()
             done = subprocess.run([sys.executable, "-c", f"import ytmusic_cli.{name}"], cwd=PROJECT,
@@ -684,7 +684,7 @@ try:
         check("no shell=True, eval() or exec()", not risky, ", ".join(risky[:8]))
         check("no bare `except:`", not silent, ", ".join(silent[:8]))
         import ytmusic_cli
-        check("ytmusic_cli.__version__ is 15.1.2_Linux", ytmusic_cli.__version__ == "15.1.2_Linux", ytmusic_cli.__version__)
+        check("ytmusic_cli.__version__ is 15.1.3_Linux", ytmusic_cli.__version__ == "15.1.3_Linux", ytmusic_cli.__version__)
         start = time.monotonic()
         problems, calls = call_problems(PROJECT)
         check(f"every call to the program's own functions fits its parameters ({calls} calls)", not problems,
@@ -1424,20 +1424,20 @@ try:
             check("a socket with you on the other end is accepted", hardening._peer_credentials_ok(left))
 
     # ====================================================================== H
-    if section("H", "15.1.2_Linux.py protects its code"):
+    if section("H", "15.1.3_Linux.py protects its code"):
         copy = SCRATCH / "copy"
         shutil.copytree(PROJECT / "ytmusic_cli", copy / "ytmusic_cli", ignore=shutil.ignore_patterns("__pycache__"))
-        shutil.copy2(ENTRY, copy / "15.1.2_Linux.py")
+        shutil.copy2(ENTRY, copy / "15.1.3_Linux.py")
 
         def start_copy():
-            """Run the copied 15.1.2_Linux.py --version."""
+            """Run the copied 15.1.3_Linux.py --version."""
             env = dict(os.environ)
             env.pop("PYTHONDONTWRITEBYTECODE", None)
-            done = subprocess.run([sys.executable, str(copy / "15.1.2_Linux.py"), "--version"],
+            done = subprocess.run([sys.executable, str(copy / "15.1.3_Linux.py"), "--version"],
                                   capture_output=True, text=True, timeout=60, env=env)
             return done.returncode, done.stdout + done.stderr
         code, text = start_copy()
-        check("starts normally (and builds its __pycache__)", code == 0 and "15.1.2" in text, text.strip())
+        check("starts normally (and builds its __pycache__)", code == 0 and "15.1.3" in text, text.strip())
         pkg = copy / "ytmusic_cli"
         pkg_mode = pkg.stat().st_mode
         cases = [("a module others can write", lambda: (pkg / "signin.py").chmod(0o646),
@@ -1469,8 +1469,8 @@ try:
         env_libs.pop("PYTHONDONTWRITEBYTECODE", None)
 
         def start_with_libs():
-            """Run the copied 15.1.2_Linux.py with the test library folder on Python's path."""
-            done = subprocess.run([sys.executable, str(copy / "15.1.2_Linux.py"), "--version"], capture_output=True,
+            """Run the copied 15.1.3_Linux.py with the test library folder on Python's path."""
+            done = subprocess.run([sys.executable, str(copy / "15.1.3_Linux.py"), "--version"], capture_output=True,
                                   text=True, timeout=60, env=env_libs)
             return done.returncode, done.stdout + done.stderr
         code, text = start_with_libs()
@@ -1674,7 +1674,7 @@ try:
         __main__.__file__ = str(ENTRY)
 
         def downloader_pids():
-            """PIDs of downloader processes started from this 15.1.2_Linux.py."""
+            """PIDs of downloader processes started from this 15.1.3_Linux.py."""
             done = subprocess.run(["pgrep", "-f", f"{ENTRY} _downloader"], capture_output=True, text=True)
             return done.stdout.split()
         if not TOOLS["pgrep"]:
@@ -1690,7 +1690,7 @@ try:
                     if "running" in text:
                         break
                     time.sleep(0.3)
-                check(f"cycle {cycle}: starts from 15.1.2_Linux.py and reports 'running'", "running" in text,
+                check(f"cycle {cycle}: starts from 15.1.3_Linux.py and reports 'running'", "running" in text,
                       text.strip()[:200], time.monotonic() - start)
                 if cycle == 1:
                     results_box: list = []
@@ -1747,12 +1747,12 @@ try:
             return statistics.median(times) * 1000
         for args in commands:
             new = median_ms(ENTRY, args)
-            text = f"{' '.join(args):<18} 15.1.2 {new:5.0f} ms"
+            text = f"{' '.join(args):<18} 15.1.3 {new:5.0f} ms"
             if OLD_PROGRAM:
                 old = median_ms(OLD_PROGRAM, args)
                 text += f"   12.2.1 {old:5.0f} ms   ({100 * (1 - new / old):+.0f}% faster)"
             result("PASS" if new < 400 else "WARN", text,
-                   "" if new < 400 else "over 400 ms: check `python -X importtime 15.1.2_Linux.py ...`")
+                   "" if new < 400 else "over 400 ms: check `python -X importtime 15.1.3_Linux.py ...`")
         done = subprocess.run([sys.executable, "-X", "importtime", str(ENTRY), "cookies", "status"],
                               capture_output=True, text=True, cwd=WORK, env=env_cache)
         heavy = [m for m in ("ytmusicapi", "yt_dlp", "acoustid") if re.search(rf"\|\s+{m}$", done.stderr, re.M)]
@@ -1764,8 +1764,8 @@ try:
               f"loaded: {sorted(not_needed)}")
         check("`cookies status` does not load logging (only parallel downloads need it)",
               not re.search(r"\|\s+logging$", done.stderr, re.M),
-              "something imported logging; run: python -X importtime 15.1.2_Linux.py cookies status")
-        probe = ("import sys; sys.argv = ['15.1.2_Linux.py', 'cookies', 'status']; sys.path.insert(0, %r); "
+              "something imported logging; run: python -X importtime 15.1.3_Linux.py cookies status")
+        probe = ("import sys; sys.argv = ['15.1.3_Linux.py', 'cookies', 'status']; sys.path.insert(0, %r); "
                  "from ytmusic_cli.cli import main; main(['cookies', 'status']); "
                  "print('TRACKER-LOADED' if 'yt_tracker' in sys.modules else 'TRACKER-NOT-LOADED')" % str(PROJECT))
         done = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, cwd=WORK, env=env_cache)
@@ -1820,7 +1820,7 @@ try:
         result("PASS" if share >= 90 else "WARN", f"{share:.1f}% of functions say who calls them ('Called by' / 'Used by')",
                "aim for 90% or more" if share < 90 else "")
         map_text = (PROJECT / "ytmusic_cli" / "__init__.py").read_text(encoding="utf-8")
-        unmapped = [n for n in sizes if n not in ("__init__.py", "15.1.2_Linux.py") and n not in map_text]
+        unmapped = [n for n in sizes if n not in ("__init__.py", "15.1.3_Linux.py") and n not in map_text]
         check("the module map in ytmusic_cli/__init__.py lists every module", not unmapped, ", ".join(unmapped))
 
         # A "Called by" line that names a function that is gone, or one that no longer mentions this
@@ -1855,13 +1855,13 @@ try:
             result("SKIP", "old suites not found", "they belong in tests/legacy (or pass --legacy DIR)")
         elif not ADAPTER.is_file():
             result("SKIP", "compat_single_module.py not found",
-                   "put it next to this file or in a tests folder inside the 15.1.2 folder")
+                   "put it next to this file or in a tests folder inside the 15.1.3 folder")
         else:
             patch_runner = ("import os,re,sys; f=sys.argv[1]; s=open(f).read(); "
                             "s2=re.sub(r'Path\\(__file__\\)\\.resolve\\(\\)\\.parent / \"12\\.1\\.\\d+\\.py\"', "
                             "'os.environ[\"YTM_PROGRAM\"]', s); assert s2 != s, 'program line not found'; "
                             "sys.argv=[f]; exec(compile(s2, f, 'exec'), {'__name__': '__main__', '__file__': f})")
-            OBSOLETE = {"A1 --version prints 12.1.10": "15.1.2 prints 15.1.2"}
+            OBSOLETE = {"A1 --version prints 12.1.10": "15.1.3 prints 15.1.3"}
             # Crashes that only happen because a suite calls an older version's API.
             OBSOLETE_CRASH = {
                 "test_cookies_129.py": (
@@ -1958,7 +1958,7 @@ try:
                     result("OBSOLETE", f"{name}: {label}", OBSOLETE[label])
 
     # ====================================================================== U
-    if section("U", "15.1.2: the shared core and the window"):
+    if section("U", "15.1.3: the shared core and the window"):
         # U1-U7: the current test files, each line "PASS ..." / "FAIL ..." (indented or not).
         for name, limit in (("test_14_core.py", 300), ("test_14_logins.py", 300),
                             ("test_14_gui.py", 300), ("test_14_youtube.py", 300),
@@ -1972,8 +1972,8 @@ try:
                             ("test_14_play_queue.py", 300),
                             ("test_14_answers.py", 120), ("test_14_interrupts.py", 300),
                             ("test_14_job_logs.py", 120), ("test_14_notes.py", 300),
-                            ("test_14_tracker.py", 120), ("test_14_podcasts.py", 120), ("test_15_1_2_review.py", 120),
-                            ("test_15_1_2.py", 600), ("test_14_review_fixes.py", 300), ("test_15_1_2_later.py", 120), ("test_15_1_2_sync.py", 120),
+                            ("test_14_tracker.py", 120), ("test_14_podcasts.py", 120), ("test_15_1_3_review.py", 120),
+                            ("test_15_1_3.py", 600), ("test_14_review_fixes.py", 300), ("test_15_1_3_later.py", 120), ("test_15_1_3_sync.py", 120),
                             ("test_updates.py", 300), ("test_14_state_safety.py", 300)):
             run_test_file(name, limit)
 
@@ -2006,7 +2006,7 @@ try:
             result("SKIP", "the window's folder (ytmusic_gui) is not there")
 
         # U6: the command line never loads the window or PySide6.
-        probe = ("import sys; sys.argv = ['15.1.2_Linux.py', 'cookies', 'status']; sys.path.insert(0, %r); "
+        probe = ("import sys; sys.argv = ['15.1.3_Linux.py', 'cookies', 'status']; sys.path.insert(0, %r); "
                  "from ytmusic_cli.cli import main\ntry:\n    main()\nexcept SystemExit:\n    pass\n"
                  "print('LOADED:', sorted(m for m in sys.modules if m.split('.')[0] in "
                  "('PySide6', 'shiboken6', 'ytmusic_gui')))" % str(PROJECT))

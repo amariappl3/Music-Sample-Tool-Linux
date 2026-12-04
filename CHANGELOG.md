@@ -165,6 +165,10 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            1366 x 768 and an 800 x 600 screen (skipped without PySide6). test_14_fixes, test_14_state_safety and test_14_install expect
            the new flags and wording.
 
+## CHANGES IN 15.1.3 (over 15.1.2) — TODO: one line saying what this release is
+
+- TODO  List the changes here (NEW / CHG / SEC / FIX / HELP, as in the sections below), then delete this line.
+
 ## CHANGES IN 15.1.2 (over 15.1.1) — the signed release of 15.1.1's fixes; same version as the Mac copy
 
     - CHG  No code change over 15.1.1. 15.1.1 was published without a release signature, so `update`
