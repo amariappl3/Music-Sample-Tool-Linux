@@ -3,9 +3,6 @@
 **Music Sample Tool** (the command-line tool and its window, "the tool")
 Effective date: 10 December 2026 · Applies to version 15.4.0 and later
 
-> **Placeholders to fill in before publishing:** `[CONTACT ADDRESS]` below. This document describes how the
-> software behaves; it is not legal advice. Have it reviewed for your jurisdiction before relying on it.
-
 ## 1. The short version
 
 - The tool runs **only on your own computer**. There is no account with us, no server of ours, and no
@@ -19,7 +16,10 @@ Effective date: 10 December 2026 · Applies to version 15.4.0 and later
 
 The tool is open-source software that you install and run yourself. The person or organisation that
 publishes this copy ("we") is the developer, but we do not operate any service that collects your
-information. Contact: `[CONTACT ADDRESS]`.
+information. You can reach us here:
+
+- **Email:** apitools4@gmail.com
+- **Mailing address:** 119 S Western Ave, Unit 1 #803, Chicago, IL 60612, United States
 
 ## 3. What the tool connects to, and only when you ask
 
@@ -122,4 +122,7 @@ that widens what the tool accesses will be announced before it takes effect.
 
 ## 11. Contact
 
-Questions about this policy: `[CONTACT ADDRESS]`.
+Questions about this policy, or requests about your data:
+
+- **Email:** apitools4@gmail.com
+- **Mailing address:** 119 S Western Ave, Unit 1 #803, Chicago, IL 60612, United States

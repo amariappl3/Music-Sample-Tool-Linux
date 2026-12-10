@@ -3,10 +3,6 @@
 **Music Sample Tool** (the command-line tool and its window, "the tool")
 Effective date: 10 December 2026 · Applies to version 15.4.0 and later
 
-> **Placeholders to fill in before publishing:** `[CONTACT ADDRESS]` and `[JURISDICTION]` below. This
-> document is a plain-language disclosure, not legal advice. Have it reviewed for your jurisdiction before
-> relying on it.
-
 By installing, running or distributing the tool you agree to these terms. If you do not agree, do not use it.
 
 ## 1. What the tool is
@@ -102,9 +98,12 @@ may stop using the tool at any time by uninstalling it and deleting its folders 
 
 ## 10. Governing law
 
-These terms are governed by the laws of `[JURISDICTION]`, without regard to its conflict-of-law rules,
+These terms are governed by the laws of the State of Illinois, United States, without regard to its conflict-of-law rules,
 except where the law of your country of residence gives you protections that cannot be waived.
 
 ## 11. Contact
 
-Questions about these terms: `[CONTACT ADDRESS]`.
+Questions about these terms:
+
+- **Email:** apitools4@gmail.com
+- **Mailing address:** 119 S Western Ave, Unit 1 #803, Chicago, IL 60612, United States
