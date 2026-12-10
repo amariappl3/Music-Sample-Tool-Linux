@@ -165,7 +165,7 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            1366 x 768 and an 800 x 600 screen (skipped without PySide6). test_14_fixes, test_14_state_safety and test_14_install expect
            the new flags and wording.
 
-## CHANGES IN 15.4.0 (over 15.1.3) — Google Drive upload (Linux only for now), user overrides, secret redaction
+## CHANGES IN 15.4.0 (over 15.1.3) — Google Drive upload (Linux only for now), user overrides, secret redaction, privacy policy and terms
 
     - NEW  Google Drive upload. `gdrive login` / `status` / `logout` sign in with your own OAuth client
            (~/.config/ytmusic-cli/gdrive-client.json, private) and the drive.file permission only: the tool
@@ -176,21 +176,34 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            for both directions; uploads show beside downloads there and on the window's Downloads page.
     - NEW  The window: a Google Drive row on the Logins page (sign in, cancel, sign out) and a default
            Drive folder field in Settings, both through the same services as the commands.
+    - NEW  The window: Upload to Drive ... on the Downloads page. Choose files or a folder and the same
+           options as `gdrive upload` (each labelled with its flag); the window runs the command's checks,
+           shows the same list and asks the same question, then queues the job only on Yes
+           (services.gdrive_upload_preview / gdrive_upload). --yes and --wait stay terminal-only.
+    - NEW  PRIVACY.md and TERMS.md: the privacy policy (what the tool sends and stores, the upload feature's
+           scope, the Google user data disclosure) and the terms of use (use only material you have the
+           right to use). A project site (site/, published to GitHub Pages by .github/workflows/pages.yml)
+           serves them with a home page, built from these same files; it refuses to publish placeholders.
     - NEW  ~/.config/ytmusic-cli/overrides.toml and a local lock (requirements.local.in/.lock) for your
            own setup; every override in effect is reported by `download --status` and the self-check.
     - SEC  Upload guards (gdrive_files.py): links refused, the tool's own config and state folders refused,
            only audio confirmed by ffprobe, file count and size capped, library-only unless allowed.
            Drive queries escape names and stay inside the target folder; `--replace` puts originals in
            the desktop Trash, never deletes them.
+    - SEC  .gitignore keeps gdrive-client.json and client_secret*.json out of the repository, so an OAuth
+           client file copied into the project can never be committed.
     - SEC  Tokens live only in the system keyring (named-secret API; no keyring means no Drive, never a
            file) and never travel over the downloader's socket. Trace output, job logs and reports redact
            secrets; tests/test_secrets_redaction.py plants fake secrets and scans every output for them.
     - FIX  tools/bump_version.py renames suffixed test files (test_X_Y_Z_sync.py) with their mentions;
            before, three suites silently stopped running after a version bump.
     - FIX  tools/check_copies.py compares only the files git counts (no false failures from .venv).
+    - FIX  The window's upload summary named the built-in Drive folder even when your saved default was
+           the one used.
     - TEST Offline Drive suites against an in-memory FakeDrive (test_gdrive_auth/files/upload/replace/
-           window) and test_overrides, all run by the self-check. The Mac copy stays at 15.1.3 until the
-           Drive work is ported (staging milestone M8).
+           window) and test_overrides, all run by the self-check. test_15_4_0_sync fails when a
+           `gdrive upload` flag is neither in the window's dialog nor declared terminal-only. The Mac copy
+           stays at 15.1.3 until the Drive work is ported (staging milestone M8).
 
 ## CHANGES IN 15.1.3 (over 15.1.2) — TODO: one line saying what this release is
 
