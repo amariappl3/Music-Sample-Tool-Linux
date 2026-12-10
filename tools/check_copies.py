@@ -51,6 +51,23 @@ LINUX_ONLY: dict[str, str] = {
     "requirements-dev-linux-aarch64.lock": "the developer tools' Linux pins for ARM",
     "docs/beginner-guide-updates.md": "outline chapters for the Linux Beginner Guide (the Mac guide is authored separately)",
     "CLAUDE.md": "the project instructions for Claude Code; Linux is built first, the Mac copy follows",
+    # Google Drive upload and its prerequisites (staging doc, U14): Linux-only until the Mac port (milestone M8),
+    # which moves each of these to "identical on both copies" and deletes its line here.
+    "ytmusic_cli/gdrive_auth.py": "Drive sign-in (M1); Linux-only until the Mac port (M8)",
+    "ytmusic_cli/gdrive_client.py": "Drive client and resumable upload (M2); Linux-only until M8",
+    "ytmusic_cli/gdrive_files.py": "Drive upload file guards (M2); Linux-only until M8",
+    "ytmusic_cli/gdrive_queue.py": "Drive upload thread 4 (M2); Linux-only until M8",
+    "ytmusic_cli/commands_gdrive.py": "the gdrive command (M1-M4); Linux-only until M8",
+    "ytmusic_cli/local_trash.py": "the desktop Trash for --replace (M3); Linux-only until M8",
+    "ytmusic_cli/overrides.py": "the user's own setup (M5); Linux-only until M8",
+    "tests/gdrive_fakes.py": "the in-memory FakeDrive the Drive tests share; Linux-only until M8",
+    "tests/test_gdrive_auth.py": "Drive sign-in checks (M1); Linux-only until M8",
+    "tests/test_gdrive_files.py": "Drive file-guard checks (M2); Linux-only until M8",
+    "tests/test_gdrive_upload.py": "Drive upload checks (M2); Linux-only until M8",
+    "tests/test_gdrive_replace.py": "convert-then-upload and replace checks (M3); Linux-only until M8",
+    "tests/test_gdrive_window.py": "transfer command and Settings field checks (M4); Linux-only until M8",
+    "tests/test_overrides.py": "user setup checks (M5); Linux-only until M8",
+    "tests/test_secrets_redaction.py": "secret-canary checks (M0); Linux-only until M8",
 }
 MAC_ONLY: dict[str, str] = {
     "ytmusic_cli/macos.py": "the Mac-only checks and Keychain helpers",
