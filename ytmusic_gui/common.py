@@ -107,7 +107,7 @@ def fit_dialog(dialog: QDialog) -> None:
     """Size `dialog` before it is shown: _DIALOG_WIDTH wide (less on a small screen), its height from its
     contents, and never more than _DIALOG_SCREEN_SHARE of the screen. The user can still make it larger.
 
-    Called by: ask_choice(), downloads_panel._ask_custom_tags(), bridge.QtUI.show_dialog().
+    Called by: ask_choice(), bridge.QtUI.show_dialog().
     """
     screen = _screen_size(dialog.parentWidget() or dialog)
     width = _dialog_width(dialog.parentWidget() or dialog)

@@ -113,3 +113,165 @@ to end: a newer signed release, the server moving on after the check,
 a planted hook, unsigned and wrongly signed commits, an older version,
 a failing `install.py`, the lock, and the timeouts. Run it with
 `python tests/test_updates.py`.
+
+# Chapter: Google Drive sign-in
+
+Overview: Beginner Guide, chapter "ytmusic_cli/gdrive_auth.py", "ytmusic_cli/commands_gdrive.py",
+"ytmusic_gui/logins_panel.py" (the Drive row). Outline the Word/PDF guide is authored from.
+
+## 1. What OAuth sign-in is, in one page
+
+The tool never sees your Google password. It opens Google's page in your browser; you choose the account and
+press Allow; Google sends the browser back to a tiny listener on your own computer with a one-time `code`; the
+tool trades the code for tokens. Read `login()` top to bottom: it is exactly those steps, in that order.
+
+## 2. PKCE and `state`: why a stolen code is useless
+
+`_pkce_pair()` makes a random secret (the verifier) and sends only its SHA-256 (the challenge) to the browser.
+Trading the code needs the verifier, which never left this process. `state` is a second random value the
+listener requires back, so a web page cannot push a forged answer in (`_LoopbackHandler.do_GET`). The listener
+also checks the `Host` header, so a hostile DNS name cannot reach it.
+
+## 3. The one permission: `drive.file`
+
+`_check_scope()` refuses a grant of anything else, revokes it, and stores nothing. Why: the tool only ever needs
+the files it creates itself.
+
+## 4. Where the token lives, and why there is no file fallback
+
+`keyring_logins.save_secret()`; the background downloader cannot ask for a password, so an encrypted file would
+not work. `_check_keyring_first()` runs before the browser opens so you are told at once. Compare with the
+cookie logins, which can use gpg and a password.
+
+## 5. Talking to Google: `_google_request()` and `check_google_url()`
+
+One function does all network I/O: https only, an exact host list, no redirects, timeouts, a 1 MiB cap, and
+errors that name the kind of failure but never an address or a body. `register_secret()` is called the moment a
+token arrives, so the redaction in `_trace()`, job notes and reports hides it even if a later line mentions it.
+
+## 6. Keeping the sign-in alive: `access_token()`
+
+Access tokens last about an hour. `access_token()` reuses a valid one with no network call, renews an old one
+under `secret_lock()` (so two processes do not renew at once), keeps the refresh token, and turns
+`invalid_grant` into "sign in again". Testing-mode apps lose the sign-in after 7 days; `status()` shows the date.
+
+## 7. Command line and window share one engine
+
+`commands_gdrive.py` and the Logins tab both call `gdrive_auth` (the tab through `services.gdrive_*`). The
+window's sign-in runs on a background thread and has a Cancel button (a `threading.Event`); only the window's
+own thread touches widgets, which is why `work()` in `drive_sign_in()` only clears a flag.
+
+## 8. How it is tested without Google
+
+`tests/test_gdrive_auth.py` replaces the keyring with a dictionary and `requests.Session` with a class that
+returns canned answers, and plays the browser by calling the listener itself. Break the code on purpose (turn
+off the state check, widen the scope) and the named check fails: that is how the tests were verified.
+
+# Chapter: Uploading to Google Drive
+
+Overview: Beginner Guide, chapters "ytmusic_cli/gdrive_files.py", "ytmusic_cli/gdrive_client.py",
+"ytmusic_cli/gdrive_queue.py", "ytmusic_cli/background.py" (thread 4). Outline the Word/PDF guide is authored from.
+
+## 1. The rule: nothing leaves the machine unless every guard says yes
+
+`gdrive_files.py` is the guard. Read `check_file()` top to bottom: name and path first (no `..`, no hidden part,
+no link in any part), then the refused folders, then the library rule, then the file itself (regular, yours,
+not world-writable, not empty, not too big), then its first bytes (`_magic_ok`). `collect_files()` adds the job
+caps: one file too many refuses the WHOLE job, so nothing half-runs. Why check twice: the command line checks to
+give quick answers; the downloader checks again because a socket request is never trusted, and `open_checked()`
+once more just before each file because a file can change in between.
+
+## 2. No swap between "checked" and "sent"
+
+`open_checked()` opens the file ONCE with `O_NOFOLLOW`, compares device and inode with what was checked, asks
+ffprobe (the same locked-down call `convert` uses), compares again, and then every byte is read from that same
+open descriptor with `os.pread`. Why not just pass the path along: a path can be pointed at a different file
+between the check and the read.
+
+## 3. Talking to Drive: `gdrive_client.py`
+
+Queries are built from fixed templates with `escape_name()`; a name is data, never query text. `_api()` is the one
+place that retries: which statuses (429, 5xx, rate-limit 403), how long (`_delay()`), and which are never retried
+(quota). A resumable upload is a conversation: start, then parts with `Content-Range`, Drive answering 308 until
+the last part. The address Drive gives for it is checked, kept in memory, and registered as a secret.
+
+## 4. Proof the copy is right
+
+The MD5 is computed from the same bytes as they are sent. Drive reports its own `md5Checksum` and size; a mismatch
+moves the new copy to Drive's trash (`trash()`, never a delete) and fails the file.
+
+## 5. The upload thread and the pause of thread 2
+
+`UploadQueue` is a small, separate class so `background.py` stays readable: a FIFO of jobs, one file at a time, a
+`busy` flag, one `stop` Event. `DownloaderSession` consults `_upload_busy()` in two places: the placement rule
+(`_pick_thread_locked`) and thread 2's wait loop. Walk through the three cases in the code comments: upload starts,
+upload ends (`_uploads_idle`), stop.
+
+## 6. Where a failure is written
+
+A failed file produces one log line: stage, chain of functions, plain sentence
+(`upload failed [send]: upload_job > _upload_one > _api: HTTP 500`), through `job_notes.note()`, so it is redacted
+and pruned after 48 hours like every job note, and shown by `download --log JOB`.
+
+## 7. Testing without Drive
+
+`tests/test_gdrive_upload.py` contains `FakeDrive`: a dictionary-backed Drive that answers the same calls. Read it
+as a worked example of a test double. `tests/test_gdrive_files.py` builds real files and real links to test the
+guards. The mutation habit: break each guard on purpose and see a named check fail.
+
+# Chapter: Replacing and converting (Drive M3)
+
+## 1. The desktop Trash (`ytmusic_cli/local_trash.py`)
+
+A "delete" you can undo. The freedesktop Trash standard says: put the file in `Trash/files/` and write
+`Trash/info/NAME.trashinfo` (original path, date). The function reserves the name by creating the `.trashinfo`
+with `O_EXCL` (two programs cannot take the same name), then **renames** the file. Rename never copies and never
+destroys: if it fails, the file stays and the `.trashinfo` is removed. A file on a USB drive goes to that drive's
+own `.Trash-UID`, because a rename cannot cross drives. Before moving, it checks the file is the same
+device+inode the caller checked, so a link swapped in meanwhile is never moved.
+
+## 2. `--replace-remote` is strict
+
+Order matters: upload, verify size and MD5, *then* trash the older copy. Any earlier failure leaves the old copy
+untouched. A failing trash call never fails the upload; both copies stay and a note says so.
+
+## 3. Convert then upload (`_convert_first`)
+
+Calls the same `convert_file` as the `convert` command with `replace=False`, so conversion itself never deletes.
+The converted file goes through `open_checked` like any file. `--replace` only moves the ORIGINAL to the Trash
+afterwards, and only if it is unchanged (device, inode, size, mtime). `source=True` in `check_file` widens the
+allowed endings for files that will be converted; all other guards stay.
+
+## 4. Tests
+
+`tests/test_gdrive_replace.py` (62 checks); `tests/gdrive_fakes.py` holds the shared fake Drive.
+
+# Chapter: The window and `transfer` (Drive M4)
+
+* **`transfer`** is a second name for `download --status/--log/--stop`: `_cmd_transfer` calls the same three
+  functions, so the CLI has one implementation. It is a separate subcommand because uploads are not downloads.
+* **Default Drive folder:** `gdrive_auth.default_folder()` / `set_default_folder()` keep one key (`folder`) in
+  `gdrive.json`. `_checked_folder` is the single validator; unknown keys are preserved so a newer version's
+  settings survive; a damaged file is an error, never "unset". The CLI (`gdrive folder`) and the Settings
+  dialog call the same functions (through `services`), which is how CLI and window stay in step.
+* **Upload status in the window:** the Downloads page prints `_status_lines`, the same text as `transfer --status`,
+  so the "Upload thread 4" line and upload jobs appear in both without separate GUI code.
+* Tests: `tests/test_gdrive_window.py`.
+
+# Chapter: Keeping your own setup (`ytmusic_cli/overrides.py`, M5)
+
+* **Why two places:** `install.py` runs before the environment exists, so it cannot import the package. It
+  carries a small reader of its own (`read_overrides`); `tests/test_overrides.py` feeds both readers the same files
+  and demands the same answers. Duplication on purpose, guarded by a test.
+* **Reading a file you do not fully trust:** open once with `O_NOFOLLOW`, then judge the *handle* with `fstat`
+  (regular, yours, no group/other bits, small). Judging the path and then opening it would leave a gap in which the
+  file could be swapped (a TOCTOU race).
+* **Floors:** a value below its lowest allowed value is refused with a sentence; the rest of the file still applies.
+  A silent drop would hide a mistake, so every ignored item is reported.
+* **The local lock replaces the committed pins**, so whoever can write it chooses what is installed. `install.py`
+  therefore refuses it unless it is a regular file, yours, and not writable by others, says loudly that it is *yours*,
+  and still runs pip with `--require-hashes --only-binary=:all:`.
+* **Lock order:** `YTMUSIC_LOCK_FILE`, then the local lock, then `requirements.lock` (`check_target`).
+* **Staleness:** a local lock records the sha256 of `requirements.in`; `local_lock_state` compares it, so a changed
+  main list is reported instead of silently ignored.
+* **Always visible:** `active_customisations()` feeds `_status_lines` (CLI and window share it), `--json` and the self-check.

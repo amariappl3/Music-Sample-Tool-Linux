@@ -1496,17 +1496,20 @@ try:
         found = ytm_constants._library_problem(fake)
         check("a symlink inside a library is found before loading",
               found is not None and found[1] == "is a symlink", str(found))
+        from ytmusic_cli.overrides import active_customisations
+        for line in active_customisations():                      # a user's own setup is a warning, never a failure
+            result("WARN", "customised: " + line)
         locker = PROJECT / "tools" / "lock_dependencies.py"
         if not locker.is_file():
             result("SKIP", "tools/lock_dependencies.py not found")
-        elif not (PROJECT / "requirements.lock").is_file():
+        elif not ((PROJECT / "requirements.lock").is_file() or (PROJECT / "requirements.local.lock").is_file()):
             result("SKIP", "no requirements.lock yet (pinned library versions and hashes)",
                    "make it once, online:  python tools/lock_dependencies.py")
         else:
             start = time.monotonic()
             done = subprocess.run([sys.executable, str(locker), "--check"], capture_output=True, text=True,
                                   timeout=120, cwd=PROJECT, env=REAL_ENV)
-            check("installed libraries match requirements.lock exactly (versions)", done.returncode == 0,
+            check("installed libraries match the lock in use exactly (versions)", done.returncode == 0,
                   " | ".join(ln for ln in done.stdout.splitlines() if ln.startswith("MISMATCH"))[:400]
                   + " -- if you upgraded on purpose: python tools/lock_dependencies.py",
                   time.monotonic() - start)
@@ -1974,7 +1977,12 @@ try:
                             ("test_14_job_logs.py", 120), ("test_14_notes.py", 300),
                             ("test_14_tracker.py", 120), ("test_14_podcasts.py", 120), ("test_15_1_3_review.py", 120),
                             ("test_15_1_3.py", 600), ("test_14_review_fixes.py", 300), ("test_15_1_3_later.py", 120), ("test_15_1_3_sync.py", 120),
-                            ("test_updates.py", 300), ("test_14_state_safety.py", 300)):
+                            ("test_updates.py", 300), ("test_14_state_safety.py", 300),
+                            ("test_secrets_redaction.py", 300), ("test_gdrive_auth.py", 300),
+                            ("test_gdrive_files.py", 300), ("test_gdrive_upload.py", 300),
+                            ("test_gdrive_replace.py", 300),
+                            ("test_gdrive_window.py", 300),
+                            ("test_overrides.py", 300)):
             run_test_file(name, limit)
 
         # U4: `gui` without a desktop session: one clear line, no Qt crash.

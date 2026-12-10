@@ -40,6 +40,8 @@ from .answers import MENU_KINDS, custom_tags, menu_keys
 from .downloader_client import (
     _desktop_notice, _dl_connect, _dl_read_line, _load_reports, _QUESTION_CHOICES, _save_report,
 )
+from .gdrive_files import collect_files
+from .gdrive_queue import UploadJob, UploadQueue
 
 
 # ============================================================================
@@ -229,7 +231,8 @@ def _batch_from_request(request: dict[str, Any], job_id: int) -> _Batch:
 
 
 class DownloaderSession:
-    """The background downloader: three threads, their queues, held tracks and questions.
+    """The background downloader: three threads, their queues, held tracks and questions, and (when an
+    upload is asked for) a fourth thread that uploads to Google Drive (gdrive_queue.UploadQueue).
 
     One lock (self.cond, a threading.Condition) guards every list below, so
     the threads and the socket loop never change them at the same moment.
@@ -249,6 +252,8 @@ class DownloaderSession:
         resolving              the question thread 3 is carrying out now
         rate_limited           tracks that failed because YouTube limited the connection, by video
                                ID (at most _LATER_MAX_TRACKS); `download --defer` saves them for later
+        uploader               the upload queue (thread 4), or None until the first "upload" request; while
+                               it is busy download thread 2 takes no new track (_upload_busy())
         unsaved_reports        job reports that could not be written to disk yet;
                                each later report retries them (at most _DL_MAX_UNSAVED_REPORTS)
         _banner_lock           the one thread writing the banner file; files and desktop
@@ -286,6 +291,7 @@ class DownloaderSession:
         self.banner_on = False
         self.idle_since = time.monotonic()
         self.threads: list[threading.Thread] = []
+        self.uploader: Optional[UploadQueue] = None   # thread 4, made by the first "upload" request (_uploads())
 
     def _sweep_once(self, root: Path) -> None:
         """Remove what an interrupted run left in one library (once per library, per run of the tool).
@@ -327,10 +333,14 @@ class DownloaderSession:
         """Where the oldest held track should go: 1, 2, or None (keep holding it).
 
         The rule is in the section header above. "Shorter" counts the
-        tracks waiting in a queue, not the one being downloaded. The
-        caller holds self.cond.
+        tracks waiting in a queue, not the one being downloaded. While an
+        upload runs, thread 2 is paused and only an idle thread 1 takes a
+        track (the rest stay held). The caller holds self.cond.
         Called by: DownloaderSession._dispatch_locked().
         """
+        if self._upload_busy():
+            # Thread 2 is paused while an upload runs: only thread 1 may take a track, and only when it is idle.
+            return 1 if self.running[0] is None and not self.queues[0] else None
         for index in range(_DL_NORMAL_THREADS):
             if self.running[index] is None and not self.queues[index]:
                 return index + 1
@@ -383,6 +393,101 @@ class DownloaderSession:
                 "album_check": _album_check_note(batch.kind, batch.expected, batch.total),
             }
 
+    # ---- uploads to Google Drive (thread 4) ---------------------------------
+
+    def _upload_busy(self) -> bool:
+        """True while an upload job is queued or running (a plain read, safe with self.cond held).
+
+        Called by: DownloaderSession._pick_thread_locked(), _normal_thread(), _idle_too_long().
+        """
+        uploader = self.uploader
+        return uploader is not None and uploader.busy
+
+    def _uploads(self) -> UploadQueue:
+        """The upload queue, made (with its thread's join entry) on the first upload request.
+
+        Called by: DownloaderSession.add_upload().
+        """
+        with self.cond:
+            if self.uploader is None:
+                self.uploader = UploadQueue(report=self._report_upload, on_change=self._uploads_idle)
+            return self.uploader
+
+    def _uploads_idle(self) -> None:
+        """The upload queue went idle: thread 2 may work again and held tracks are placed.
+
+        Called by: the upload queue, as its on_change callback (given to it in DownloaderSession._uploads()).
+        """
+        with self.cond:
+            self.idle_since = time.monotonic()
+            self._dispatch_locked()
+            self.cond.notify_all()
+
+    def add_upload(self, request: dict[str, Any]) -> dict[str, Any]:
+        """Handle an "upload" request: check every path with the file guards (never trusting the sender), queue the job.
+
+        The reply says how many files will be uploaded and why any were refused; a job with no file left,
+        or over a cap, is refused as a whole and nothing is queued.
+        Called by: DownloaderSession._handle().
+        """
+        paths, folder, root = request.get("paths"), request.get("folder"), request.get("library_root")
+        if (not isinstance(paths, list) or not 1 <= len(paths) <= _DL_MAX_TRACKS
+                or not all(isinstance(p, str) and 0 < len(p) <= _MAX_INPUT for p in paths)):
+            raise YTMusicWrapperError("an upload needs between 1 and 1000 file or folder names")
+        if folder is not None and (not isinstance(folder, str) or len(folder) > 255):
+            raise YTMusicWrapperError("the Drive folder must be a name or an ID")
+        if not isinstance(root, str) or not Path(root).is_absolute() or not Path(root).is_dir():
+            raise YTMusicWrapperError("the library folder is not an existing absolute path")
+        flags = (request.get("recursive", False), request.get("allow_outside", False),
+                 request.get("replace_local", False), request.get("replace_remote", False))
+        if not all(type(flag) is bool for flag in flags):
+            raise YTMusicWrapperError("recursive, allow_outside, replace_local and replace_remote must be true or false")
+        convert_to, quality = request.get("convert_to"), request.get("quality")
+        if (convert_to is not None and not isinstance(convert_to, str)) or (
+                quality is not None and (not isinstance(quality, str) or len(quality) > 20)):
+            raise YTMusicWrapperError("convert_to and quality must be text")
+        if convert_to is None and (flags[2] or quality is not None):
+            raise YTMusicWrapperError("replace_local and quality only make sense with convert_to")
+        if convert_to is not None:
+            from .convert import convert_options
+            convert_options(convert_to, quality)       # raises a sentence for a format or quality that cannot be made
+        found = collect_files(paths, recursive=flags[0], library_root=Path(root), allow_outside=flags[1],
+                              source=convert_to is not None)
+        refused = [{"name": name, "why": why} for name, why in found.refused[:20]]
+        if not found.files:
+            return {"ok": False, "error": "no file can be uploaded", "refused": refused}
+        with self.cond:
+            if self.stopping:
+                return {"ok": False, "error": "the downloader is shutting down; try again in a moment"}
+            job = UploadJob(self.next_job, found.files, folder, Path(root), flags[1],
+                            convert=(convert_to, quality) if convert_to is not None else None,
+                            replace_local=flags[2], replace_remote=flags[3])
+            self.next_job += 1
+        uploader = self._uploads()
+        if not uploader.submit(job):
+            return {"ok": False, "error": "the downloader is shutting down; try again in a moment"}
+        with self.cond:
+            if uploader.thread is not None and uploader.thread not in self.threads:
+                self.threads.append(uploader.thread)
+            self.cond.notify_all()
+        _trace("add_upload", f"job {job.id}: {len(job.files)} file(s) queued for upload, {len(found.refused)} refused")
+        return {"ok": True, "job": job.id, "files": len(job.files), "bytes": found.total_bytes,
+                "refused": refused, "refused_total": len(found.refused),
+                "skipped_hidden": found.skipped_hidden, "skipped_other": found.skipped_other}
+
+    def _report_upload(self, job: UploadJob) -> None:
+        """Save the report of a finished (or stopped) upload job.
+
+        Called by: DownloaderSession.stop(), and the upload queue as its report callback (given to it in
+        DownloaderSession._uploads()).
+        """
+        notes = list(job.notes)
+        if job.stopped:
+            notes.append("stopped before every file was uploaded")
+        self._report(job.id, label="upload", tracks=len(job.files), ok=job.ok, failed=job.failed, notes=notes)
+        prune_old_logs()
+        _trace("_report_upload", f"job {job.id} finished: {job.ok} uploaded, {len(job.failed)} not")
+
     # ---- threads 1 and 2 ----------------------------------------------------
 
     def _normal_thread(self, number: int) -> None:
@@ -393,8 +498,10 @@ class DownloaderSession:
         index = number - 1
         while True:
             with self.cond:
-                while not self.queues[index] and not self.stopping:
-                    self.cond.wait()
+                # Thread 2 takes nothing new while an upload runs (it finishes the track it has first);
+                # _uploads_idle() wakes it. The 1 s timeout is a safety net, not the normal wake-up.
+                while (not self.queues[index] or (number == 2 and self._upload_busy())) and not self.stopping:
+                    self.cond.wait(1.0)
                 if self.stopping:
                     return
                 entry = self.queues[index].pop(0)
@@ -1057,6 +1164,8 @@ class DownloaderSession:
                      "waiting": len(self.queues[index])}
                     for index, entry in enumerate(self.running[:_DL_NORMAL_THREADS])],
                 "held": len(self.held),
+                "uploads": (self.uploader.status() if self.uploader is not None
+                            else {"busy": False, "running": None, "percent": 0, "waiting_jobs": 0, "job": None}),
                 "unsaved_reports": len(self.unsaved_reports),
                 "deferrable": len(set(self.rate_limited)
                                   | {item.task.video_id for item in self._claimable_questions_locked()}),
@@ -1064,7 +1173,8 @@ class DownloaderSession:
                           "total": b.total,
                           "parked": sum(1 for q in self.questions
                                         if q.job_id == b.id and self._needs_you_locked(q))}
-                         for b in self.batches.values()],
+                         for b in self.batches.values()]
+                        + (self.uploader.jobs_summary() if self.uploader is not None else []),
                 "questions": [{"id": q.id, "kind": q.question.kind,
                                "title": _clamp_text(q.task.title, 120),
                                "detail": q.question.detail,
@@ -1109,6 +1219,8 @@ class DownloaderSession:
             self._report(item.job_id, parked=-1,
                          failed=[(_clamp_text(item.task.title, 120), "dropped when the downloads were stopped")])
         self._release_unlocked()
+        for upload_job in (self.uploader.stop() if self.uploader is not None else []):
+            self._report_upload(upload_job)       # queued uploads that never started
         _trace("stop", f"stopping: {len(dropped)} track(s) and {waiting} question(s) dropped")
         return {"ok": True, "discarded_tracks": len(dropped), "discarded_questions": waiting}
 
@@ -1145,7 +1257,7 @@ class DownloaderSession:
         """
         with self.cond:
             busy = (any(entry is not None for entry in self.running)
-                    or any(self.queues) or bool(self.held)
+                    or any(self.queues) or bool(self.held) or self._upload_busy()
                     or bool(self.questions) or self.resolving is not None)
             if busy:
                 self.idle_since = time.monotonic()
@@ -1170,6 +1282,8 @@ class DownloaderSession:
             # quality (see commands_download._send_download()).
             if op == "add2":
                 reply = self.add_job(request)
+            elif op == "upload":
+                reply = self.add_upload(request)
             elif op == "status":
                 reply = self.status()
             elif op == "answer":

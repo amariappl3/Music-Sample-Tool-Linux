@@ -19,7 +19,7 @@ from .constants import (
     YTMusicWrapperError, quality_problem,
 )
 from .hardening import (
-    _clamp_text, _looks_like_id_or_url, _validate_prompt_input, episode_video_id, extract_id, song_url,
+    _clamp_text, _looks_like_id_or_url, _safe_int, _validate_prompt_input, episode_video_id, extract_id, song_url,
 )
 from .tagging import _acoustid_ready, _ask_custom_metadata
 from .downloader_state import _notice_active, _notice_set
@@ -36,6 +36,7 @@ from .download_types import TrackTask
 from .login_errors import _classify_error, _COOKIE_FALLBACK_BROWSER
 from .storage import library_root_from_arg
 from .ytmusic_api import YouTubeMusic
+from .overrides import active_customisations
 from .downloader_client import _dl_request, _load_reports, _QUESTION_CHOICES, question_choices
 from .commands_player import _podcast_target, _print_json, _print_partial_matches
 from .commands_queue import _album_report, _complete_album
@@ -695,14 +696,21 @@ def _status_lines(reply: Optional[dict[str, Any]]) -> list[str]:
     is not running. Every text from the downloader is cleaned and cut short.
     Called by: _cmd_download_status(), services.download_status().
     """
+    custom = [f"Customised: {line}" for line in active_customisations()]
     if reply is None:
-        return ["The background downloader is not running, so nothing is queued."]
-    lines = ["Background downloader: running"]
+        return ["The background downloader is not running, so nothing is queued.", *custom]
+    lines = ["Background downloader: running", *custom]
     for thread in reply.get("threads") or []:
         running = thread.get("running")
         state = f'downloading "{_clamp_text(str(running), 120)}"' if running else "idle"
         lines.append(f"  Download thread {thread.get('thread')}: {state}; "
                      f"{thread.get('waiting', 0)} track(s) waiting")
+    uploads = reply.get("uploads")
+    if isinstance(uploads, dict) and (uploads.get("busy") or uploads.get("waiting_jobs")):
+        sending = uploads.get("running")
+        lines.append("  Upload thread 4: " + (f'uploading "{_clamp_text(str(sending), 120)}" ({_safe_int(uploads.get("percent"))}%)'
+                                              if sending else "starting") + f"; {_safe_int(uploads.get('waiting_jobs'))} more job(s) waiting"
+                     + " (download thread 2 waits until uploads finish)")
     questions = [q for q in reply.get("questions") or [] if isinstance(q, dict)]
     waiting = _waiting_questions(reply)
     queued = len(questions) - len(waiting)
@@ -721,10 +729,24 @@ def _status_lines(reply: Optional[dict[str, Any]]) -> list[str]:
             lines.append(f"  Saved answer: {_clamp_text(str(rule.get('answer')), 20)} for every "
                          f"\"{_clamp_text(str(rule.get('same_as')), 140)}\" question")
     for job in reply.get("jobs") or []:
+        unit = "files" if job.get("direction") == "up" else "tracks"
         lines.append(f"  Job {job.get('id')} ({_clamp_text(str(job.get('kind')), 20)}): "
-                     f"{job.get('done')} of {job.get('total')} tracks finished"
+                     f"{job.get('done')} of {job.get('total')} {unit} finished"
                      + (f", {job.get('parked')} waiting for an answer" if job.get("parked") else ""))
     return lines
+
+
+def _cmd_transfer(args: argparse.Namespace, use_json: bool) -> int:
+    """The `transfer` command: --status (the default), --log JOB or --stop, for downloads AND Drive uploads.
+
+    The same three actions as `download --status`, `--log` and `--stop`, under a name that fits uploads too.
+    Called by: _run_module_command().
+    """
+    if getattr(args, "job_log", None) is not None:
+        return _cmd_download_log(args.job_log, use_json)
+    if getattr(args, "stop", False):
+        return _cmd_download_stop(use_json)
+    return _cmd_download_status(use_json, getattr(args, "outdir", None))
 
 
 def _cmd_download_status(use_json: bool, outdir: Optional[str] = None) -> int:
@@ -748,6 +770,7 @@ def _cmd_download_status(use_json: bool, outdir: Optional[str] = None) -> int:
             later = {"error": _clamp_text(str(exc), 300)}
         _print_json({"running": reply is not None,
                      "status": ({k: v for k, v in reply.items() if k != "ok"} if reply else None),
+                     "customisations": active_customisations(),
                      "saved_for_later": later,
                      "reports": reports, "default_format": saved_download_format(),
                      "default_quality": {fmt: saved_download_quality(fmt) for fmt in AUDIO_QUALITIES}})

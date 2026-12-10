@@ -5,7 +5,9 @@ Overview: Beginner Guide, chapter "ytmusic_cli/keyring_logins.py".
 
 
 import atexit
+import base64
 import contextlib
+import json
 import os
 import re
 import secrets
@@ -21,7 +23,9 @@ from .constants import (
     _BROWSERS, _COOKIE_MAX_BYTES, _MAX_PROMPT_INVALID, _PROFILE_NAME_RE, _STATE_DIR_NAME, PROG,
     YTMusicWrapperError,
 )
-from .hardening import _clamp_text, _ensure_private_dir, _private_state_dir, _resolve_tool, _trace
+from .hardening import (
+    _clamp_text, _ensure_private_dir, _private_state_dir, _resolve_tool, _trace, forget_secret, register_secret,
+)
 from .mpv_cleanup import _proc_start_ticks
 from .ui import get_ui
 from .cookie_files import (
@@ -757,7 +761,8 @@ def _remove_old_kept_files() -> None:
 def _secret_tool(arguments: list[str], data: bytes = b"") -> subprocess.CompletedProcess:
     """Run secret-tool (the desktop keyring's command-line tool) with a fixed argument list.
 
-    Called by: _save_keyring_login(), _unlock_keyring_login(), _delete_keyring_login().
+    Called by: _save_keyring_login(), _unlock_keyring_login(), _delete_keyring_login(),
+        save_secret(), load_secret(), delete_secret().
     """
     try:
         tool = _resolve_tool("secret-tool", ("/usr/bin/secret-tool",))
@@ -785,7 +790,7 @@ def _keyring_locked() -> bool:
     difference: its Locked flag, read over D-Bus with gdbus. That flag is
     asked after every such exit 1. Any answer other than a clear true or
     false is an error, never a guess.
-    Called by: _unlock_keyring_login(), _keyring_still_holds().
+    Called by: _unlock_keyring_login(), _keyring_still_holds(), _keyring_unavailable().
     """
     try:
         tool = _resolve_tool("gdbus", ("/usr/bin/gdbus",))
@@ -968,3 +973,239 @@ def _delete_keyring_login(name: str) -> None:
     cfg["defaults"] = {context: value for context, value in _cookie_defaults(cfg).items()
                        if value != _KEYRING_PREFIX + name}
     _save_cookie_config(cfg)
+
+
+# ============================================================================
+# 5c-3. NAMED SECRETS (the platform-neutral API: save_secret / load_secret / delete_secret)
+# ============================================================================
+# New features keep their secrets (an OAuth token, for example) through these three
+# functions only. Their signatures are the same on Linux and the Mac, so a feature
+# module that calls nothing else can be byte-identical in both copies; only this
+# file differs (Linux: the desktop keyring through secret-tool; Mac: the Keychain).
+#
+# Rules shared by both platforms:
+#   - a secret is bytes, at most _NAMED_SECRET_MAX_BYTES, with a name matching
+#     _NAMED_SECRET_RE (lowercase; it is part of the keyring entry's attributes);
+#   - entries are told apart from saved logins by their attribute ("secret", not
+#     "login"), so a secret can never be mistaken for, or overwrite, a login;
+#   - every value loaded or saved is registered with hardening.register_secret(),
+#     so it is hidden in trace lines, job notes and reports from then on;
+#   - read-modify-write sequences (an OAuth token refresh) hold secret_lock(name),
+#     a lock shared by every process of this user (the window, the background
+#     downloader, a command), with a time limit: never an endless wait.
+#   - nothing here ever writes a secret to a file, and there is NO file fallback
+#     (decided 2026-12-08, staging doc section 8.2, option a): features that keep a
+#     secret need the desktop keyring. Without one (no secret-tool, no desktop
+#     session bus as over SSH, a keyring service that does not answer) every call
+#     fails with one clear message from _keyring_unavailable(), and nothing is saved.
+
+_NAMED_SECRET_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}\Z")
+_NAMED_SECRET_MAX_BYTES = 64 * 1024
+_NAMED_SECRET_ATTR = "secret"              # keyring attribute; saved logins use "login"
+_SECRET_LOCK_WAIT = 10.0                   # seconds secret_lock() waits for another process
+_SECRET_LOCK_POLL = 0.05
+_NO_KEYRING_HELP = (
+    "This needs the desktop keyring: run it in your desktop session with the login keyring unlocked "
+    "(if it is missing: sudo apt install libsecret-tools gnome-keyring). Without a keyring, for example "
+    "over SSH, it is not available; the tool never stores the secret in a file instead")
+
+
+def _session_bus_present() -> bool:
+    """True if this process can reach a desktop session bus (where the keyring service lives).
+
+    The address variable is what libsecret uses; without it, the bus socket at
+    $XDG_RUNTIME_DIR/bus is the standard fallback. Over SSH usually neither exists.
+    No program is started: this is a cheap first check.
+    Called by: _require_keyring_tools().
+    """
+    if os.environ.get("DBUS_SESSION_BUS_ADDRESS", "").strip():
+        return True
+    runtime = os.environ.get("XDG_RUNTIME_DIR", "")
+    if not runtime.startswith("/"):
+        return False
+    with contextlib.suppress(OSError):
+        return stat.S_ISSOCK(os.stat(os.path.join(runtime, "bus")).st_mode)
+    return False
+
+
+def _require_keyring_tools() -> None:
+    """Raise the "needs the desktop keyring" error now if the keyring clearly cannot be reached.
+
+    Checks without starting a program: secret-tool is installed and a session
+    bus exists. A keyring that is present but locked or silent is found when
+    secret-tool fails (see _keyring_unavailable()), so a working keyring costs
+    no extra process.
+    Called by: save_secret(), load_secret(), delete_secret().
+    """
+    try:
+        _resolve_tool("secret-tool", ("/usr/bin/secret-tool",))
+    except YTMusicWrapperError:
+        raise YTMusicWrapperError(f"{_NO_KEYRING_HELP} (secret-tool is not installed).") from None
+    if not _session_bus_present():
+        raise YTMusicWrapperError(f"{_NO_KEYRING_HELP} (there is no desktop session here).")
+
+
+def _keyring_unavailable(action: str) -> Optional[YTMusicWrapperError]:
+    """After secret-tool failed: the error for a locked or silent keyring, or None if it is usable.
+
+    secret-tool says the same (exit 1, no text) for "locked", "no service" and
+    "not found"; the keyring's Locked flag tells them apart. If even that flag
+    cannot be read, the service is not answering: the "needs the keyring" error.
+    None means the keyring is reachable and unlocked, so the failure was the
+    request itself (for a lookup: the entry does not exist).
+    Called by: save_secret(), load_secret(), delete_secret().
+    """
+    try:
+        locked = _keyring_locked()
+    except YTMusicWrapperError:
+        return YTMusicWrapperError(f"{_NO_KEYRING_HELP} (the keyring service does not answer). {action}")
+    if locked:
+        return YTMusicWrapperError(f"The login keyring is locked; unlock it and try again. {action}")
+    return None
+
+
+def _check_secret_name(name: str) -> str:
+    """Return `name` if it is a valid secret name, else raise YTMusicWrapperError.
+
+    Called by: save_secret(), load_secret(), delete_secret(), secret_lock().
+    """
+    if not isinstance(name, str) or not _NAMED_SECRET_RE.match(name):
+        raise YTMusicWrapperError("internal error: invalid secret name")
+    return name
+
+
+def _register_secret_text(text: str) -> None:
+    """Register a loaded/saved secret, and each long string inside it when it is a JSON object.
+
+    A token file is JSON; registering only the whole text would not hide the
+    refresh token when it is printed on its own. Strings of 16+ characters are
+    registered (shorter ones are field values such as "Bearer").
+    Called by: save_secret(), load_secret().
+    """
+    register_secret(text)
+    with contextlib.suppress(ValueError, TypeError):
+        data = json.loads(text)
+        if isinstance(data, dict):
+            for value in data.values():
+                if isinstance(value, str) and len(value) >= 16:
+                    register_secret(value)
+
+
+@contextlib.contextmanager
+def secret_lock(name: str) -> Iterator[None]:
+    """Hold the cross-process lock for secret `name` for the length of a `with` block.
+
+    The lock file lives in the private runtime folder (memory, 0700) and is
+    opened without following links. The wait is bounded by _SECRET_LOCK_WAIT:
+    if another process holds the lock longer, YTMusicWrapperError says so
+    (a stuck holder never freezes the window or the downloader).
+    Called by: feature code that refreshes or replaces a stored secret.
+    """
+    import fcntl                                   # Linux/Mac only; imported here so the module loads anywhere
+    _check_secret_name(name)
+    base = _private_state_dir()
+    if base is None:
+        raise YTMusicWrapperError("there is no private folder for the secret's lock")
+    path = base / f".secret-{name}.lock"
+    flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(path, flags, 0o600)
+    except OSError as exc:
+        raise YTMusicWrapperError(f"the secret's lock file cannot be opened ({type(exc).__name__})") from None
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid():
+            raise YTMusicWrapperError("the secret's lock file is not a private file of yours")
+        deadline = time.monotonic() + _SECRET_LOCK_WAIT
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise YTMusicWrapperError(
+                        "another part of the tool has held a secret for too long; try again") from None
+                time.sleep(_SECRET_LOCK_POLL)
+        try:
+            yield
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
+
+
+def save_secret(name: str, data: bytes) -> None:
+    """Store `data` as secret `name` in the desktop keyring, replacing any earlier value.
+
+    The bytes are stored base64-encoded (secret-tool takes text). Raises
+    YTMusicWrapperError when the keyring is missing, locked or refuses.
+    Called by: feature code (e.g. the Drive sign-in); hold secret_lock(name) around a read-modify-write.
+    """
+    _check_secret_name(name)
+    if not isinstance(data, (bytes, bytearray)) or not data or len(data) > _NAMED_SECRET_MAX_BYTES:
+        raise YTMusicWrapperError("internal error: a secret must be 1 byte to 64 KiB")
+    _require_keyring_tools()
+    _register_secret_text(bytes(data).decode("utf-8", "replace"))
+    encoded = base64.b64encode(bytes(data))
+    stored = _secret_tool(["store", "--label", f"ytmusic-cli {name}",
+                           "application", _KEYRING_APP, _NAMED_SECRET_ATTR, name], encoded)
+    if stored.returncode != 0:
+        raise (_keyring_unavailable("Nothing was saved.")
+               or YTMusicWrapperError("The keyring refused to store the secret. Nothing was saved."))
+    _trace("save_secret", "a secret was saved in the keyring")
+
+
+def load_secret(name: str) -> Optional[bytes]:
+    """Return secret `name` from the keyring, or None when there is no such entry.
+
+    A locked keyring is an error, never "no secret" (the two look the same to
+    secret-tool; _keyring_locked() tells them apart). Damaged entries (not
+    base64, too large) are errors too, so a broken token is never used.
+    Called by: feature code (e.g. the Drive client before each request).
+    """
+    _check_secret_name(name)
+    _require_keyring_tools()
+    found = _secret_tool(["lookup", "application", _KEYRING_APP, _NAMED_SECRET_ATTR, name])
+    if found.returncode != 0 or not found.stdout.strip():
+        if found.returncode != 0:
+            # exit 1 means "not found" only when the keyring is reachable and unlocked
+            error = _keyring_unavailable("The secret could not be read.")
+            if error is not None:
+                raise error
+        return None
+    text = found.stdout.strip()
+    if len(text) > (_NAMED_SECRET_MAX_BYTES * 4) // 3 + 4:
+        raise YTMusicWrapperError("the stored secret is larger than allowed; it was not used")
+    try:
+        data = base64.b64decode(text, validate=True)
+    except (ValueError, TypeError):
+        raise YTMusicWrapperError("the stored secret is damaged; it was not used") from None
+    _register_secret_text(data.decode("utf-8", "replace"))
+    _trace("load_secret", "a secret was read from the keyring")
+    return data
+
+
+def delete_secret(name: str) -> None:
+    """Remove secret `name` from the keyring. Succeeds when it is already gone.
+
+    Raises YTMusicWrapperError if the keyring still holds it afterwards (locked,
+    refused), so a caller never reports "signed out" while the token remains.
+    Called by: feature code (e.g. the Drive sign-out).
+    """
+    _check_secret_name(name)
+    _require_keyring_tools()
+    current: Optional[bytes] = None
+    with contextlib.suppress(YTMusicWrapperError):
+        current = load_secret(name)
+    cleared = _secret_tool(["clear", "application", _KEYRING_APP, _NAMED_SECRET_ATTR, name])
+    if cleared.returncode != 0:
+        again = _secret_tool(["lookup", "application", _KEYRING_APP, _NAMED_SECRET_ATTR, name])
+        if again.returncode == 0 and again.stdout.strip():
+            raise YTMusicWrapperError("The keyring did not delete the secret; it is still stored.")
+        if again.returncode != 0:
+            error = _keyring_unavailable("The secret may still be stored.")
+            if error is not None:
+                raise error
+    if current is not None:
+        forget_secret(current.decode("utf-8", "replace"))
+    _trace("delete_secret", "a secret was removed from the keyring")

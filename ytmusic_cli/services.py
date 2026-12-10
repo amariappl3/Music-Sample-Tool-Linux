@@ -6,6 +6,7 @@ Overview: Beginner Guide, chapter "ytmusic_cli/services.py".
 import argparse
 import contextlib
 import os
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -68,6 +69,8 @@ from .commands_download import (
     _waiting_questions,
 )
 from .later import describe_wait, later_clear, later_hours_problem, later_load
+from . import gdrive_auth
+from .commands_gdrive import _gdrive_status_lines, _mode_lines, _prepare_upload, _send_upload, _upload_summary
 
 __all__ = [
     "__version__", "YTMusicWrapperError", "SearchResult", "QueueEntry", "YouTubeMusic",
@@ -92,6 +95,7 @@ __all__ = [
     "login_import", "login_folder", "login_remove_profile",
     "LoginSettings", "login_settings", "login_overview", "login_choices", "login_use", "login_signin", "login_logout",
     "login_keep", "login_keep_test", "login_user_browsers", "login_set_auth_file",
+    "gdrive_status", "gdrive_login", "gdrive_logout", "gdrive_upload",
     "CopyForms", "copy_forms", "listing_item",
     "CONVERT_FORMATS", "ConvertOptions", "ConvertResult", "FoundFiles", "convert_file", "convert_options",
     "find_audio_files", "replace_setting", "store_replace",
@@ -704,6 +708,71 @@ def login_remove_profile(name: str) -> None:
     Called by: the window's Logins tab.
     """
     _cookies_remove(argparse.Namespace(name=_strip_control(name).strip(), yes=True))
+
+
+# ---- Google Drive sign-in: the window's Logins tab (the same code as `gdrive status|login|logout`) ----
+
+def gdrive_status() -> tuple[list[str], bool]:
+    """The `gdrive status` lines, and whether Drive can be used on this machine at all.
+
+    No keyring (no secret-tool, no desktop session) is not an error here: the lines say so and the
+    window greys the buttons. Reads the keyring only; no network.
+    Called by: the window's Logins tab.
+    """
+    problem = gdrive_auth.keyring_problem()
+    if problem is not None:
+        return ["Google Drive: not available on this machine.", problem], False
+    return _gdrive_status_lines(gdrive_auth.status()), True
+
+
+def gdrive_login(cancel: Optional[threading.Event] = None) -> list[str]:
+    """`gdrive login`: browser sign-in; the progress lines (including the address) reach the window's log.
+
+    Blocks until you finish in the browser (3 minutes at most), so the window runs it on a background
+    thread. Returns the status lines after sign-in.
+    Called by: the window's Logins tab.
+    """
+    info = gdrive_auth.login(say=get_ui().say, cancel=cancel)
+    return _gdrive_status_lines(info)
+
+
+def gdrive_default_folder() -> Optional[str]:
+    """The saved default Drive folder, or None (the built-in name). Called by: the window's Settings dialog."""
+    return gdrive_auth.default_folder()
+
+
+def gdrive_set_default_folder(name: Optional[str]) -> None:
+    """Save (or with None/empty, forget) the default Drive folder; raises a sentence if it is not usable.
+
+    Called by: the window's Settings dialog (OK).
+    """
+    gdrive_auth.set_default_folder(name)
+
+
+def gdrive_upload(paths: list[str], *, recursive: bool = False, folder: Optional[str] = None,
+                  allow_outside: bool = False, outdir: Optional[str] = None, convert_to: Optional[str] = None,
+                  quality: Optional[str] = None, replace_local: bool = False, replace_remote: bool = False) -> list[str]:
+    """`gdrive upload --yes`: check every file, queue the job with the background downloader; return what to say.
+
+    Ask the user first (the lines the window shows come from the same checks); this does not ask again.
+    Called by: the window's Downloads page (a later milestone).
+    """
+    args = argparse.Namespace(paths=paths, recursive=recursive, remote_folder=folder,
+                              allow_outside_library=allow_outside, convert_to=convert_to, quality=quality,
+                              replace=replace_local, replace_remote=replace_remote)
+    root = library_root_from_arg(outdir)
+    found = _prepare_upload(args, root)
+    reply = _send_upload(args, root)
+    return [*_upload_summary(found, folder, _mode_lines(args)), f"Queued as job {reply['job']}: {reply['files']} file(s)."]
+
+
+def gdrive_logout() -> str:
+    """`gdrive logout --yes`: revoke and delete; returns what to say. Ask the user first.
+
+    Called by: the window's Logins tab.
+    """
+    result = gdrive_auth.logout()
+    return ("Signed out. " if result.was_signed_in else "") + result.note
 
 
 # ---- updates: the window's Update button ----------------------------------

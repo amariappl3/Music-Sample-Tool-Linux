@@ -609,6 +609,17 @@ def _build_parser() -> argparse.ArgumentParser:
     _add_library_opts(dl)
     _add_output_opts(dl)
 
+    tr = sub.add_parser("transfer", help="Downloads and Drive uploads: status, log, stop (same as download --status/--log/--stop)",
+                        description="The background downloader runs downloads (threads 1 to 3) and Google Drive uploads "
+                                    "(thread 4). This shows or stops it. `download --status`, `--log` and `--stop` do the same.")
+    tr_mode = tr.add_mutually_exclusive_group()
+    tr_mode.add_argument("--status", action="store_true", help="Threads, uploads, waiting questions and recent jobs (the default)")
+    tr_mode.add_argument("--log", type=_job_arg, default=None, dest="job_log", metavar="JOB",
+                         help="The warnings a job logged (kept 48 hours; job numbers are in --status)")
+    tr_mode.add_argument("--stop", action="store_true", help="End the background downloader (a file in progress finishes first)")
+    _add_library_opts(tr)
+    _add_output_opts(tr)
+
     ck = sub.add_parser("cookies", help="Save, choose and import YouTube cookie files")
     cksub = ck.add_subparsers(dest="cookies_cmd", metavar="ACTION")
     cksub.add_parser("status", help="Show the cookie folder, saved profiles and defaults (default)")
@@ -651,6 +662,42 @@ def _build_parser() -> argparse.ArgumentParser:
     ck_auth.add_argument("path", nargs="?",
                          help="A browser.json made with `ytmusicapi browser`, or none "
                               "(no argument: show it)")
+
+    gd = sub.add_parser("gdrive", help="Sign in to Google Drive (see `help gdrive`)",
+                        description="Google Drive sign-in. One permission only: drive.file (files this "
+                                    "tool creates). Needs the desktop keyring; tokens are never kept in a file.")
+    gdsub = gd.add_subparsers(dest="gdrive_cmd", metavar="ACTION")
+    gdsub.add_parser("status", help="Show who is signed in and when the sign-in lapses (default)")
+    gdsub.add_parser("login", help="Sign in with your browser")
+    gdo = gdsub.add_parser("logout", help="Revoke the token at Google and delete it here")
+    gdo.add_argument("--yes", action="store_true", help="Sign out without asking")
+    gfo = gdsub.add_parser("folder", help="Show, set or forget the default Drive folder for uploads")
+    gfo.add_argument("name", nargs="?", help="A folder name or ID (omit to show the current one)")
+    gfo.add_argument("--clear", action="store_true", help="Forget it (uploads use the built-in name again)")
+    gup = gdsub.add_parser("upload", help="Upload audio files (or a folder) to your Google Drive",
+                           description="Every file is checked first: audio only, no links, no hidden files, "
+                                       "inside your library, at most 2 GiB each, 1000 files and 20 GiB a job. "
+                                       "The background downloader does the upload, one file at a time.")
+    gup.add_argument("paths", nargs="+", metavar="PATH", help="Files or folders to upload")
+    gup.add_argument("--recursive", action="store_true", help="Also go into folders below a folder")
+    gup.add_argument("--remote-folder", metavar="NAME_OR_ID", default=None,
+                     help="Drive folder to put them in (a name, made if missing, or a folder ID); default: ytmusic-cli")
+    gup.add_argument("--allow-outside-library", action="store_true",
+                     help="Allow files outside your library folder (every other check still applies)")
+    gup.add_argument("--convert-to", dest="convert_to", type=_audio_format_arg, default=None, metavar="FORMAT",
+                     help="Convert each file first and upload the converted file: "
+                          + ", ".join(f for f in AUDIO_FORMATS if f != "best"))
+    gup.add_argument("--quality", type=_audio_quality_arg, default=None, metavar="QUALITY",
+                     help="(--convert-to) a bitrate for m4a/mp3/opus or a bit depth for flac/wav")
+    keep = gup.add_mutually_exclusive_group()
+    keep.add_argument("--keep", action="store_true", help="(--convert-to) keep the local originals (the default)")
+    keep.add_argument("--replace", action="store_true",
+                      help="(--convert-to) move the local ORIGINALS to your Trash once Drive's copy is verified")
+    gup.add_argument("--replace-remote", dest="replace_remote", action="store_true",
+                     help="Move an earlier upload of the same name to Drive's trash once the new one is verified")
+    gup.add_argument("--yes", action="store_true", help="Upload without asking")
+    gup.add_argument("--wait", action="store_true", help="Stay until the upload has finished")
+    _add_output_opts(gd)
 
     sk = sub.add_parser("skip", help="Advance the kept-alive mpv")
     sk.add_argument("--status", action="store_true")
@@ -847,8 +894,9 @@ def _announce_command(args: argparse.Namespace) -> None:
         args.command, getattr(args, "queue_cmd", None), getattr(args, "cookies_cmd", None))
         if part) or "(none: overview help)"))
     if args.command not in (None, "help", "gui") and not (
-            args.command == "download"
-            and (getattr(args, "status", False) or getattr(args, "stop", False))):
+            args.command in ("download", "transfer")
+            and (getattr(args, "status", False) or getattr(args, "stop", False)
+                 or (args.command == "transfer" and getattr(args, "job_log", None) is None))):
         _show_notice_banners()
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
@@ -992,7 +1040,7 @@ def _open_window(outdir_arg: str, auth_path: Optional[str], use_tracker: bool) -
 
 
 def _run_module_command(args: argparse.Namespace, use_json: bool) -> Optional[int]:
-    """Run skip, pause, queue, download or cookies (each in its own module); None for any other command.
+    """Run skip, pause, queue, download, cookies or gdrive (each in its own module); None for any other command.
 
     Each module is imported only here, when its command runs, so a command
     loads only its own code.
@@ -1007,12 +1055,18 @@ def _run_module_command(args: argparse.Namespace, use_json: bool) -> Optional[in
     if args.command == "queue":
         from .commands_queue import _cmd_queue
         return _cmd_queue(args, use_json)
+    if args.command == "transfer":
+        from .commands_download import _cmd_transfer
+        return _cmd_transfer(args, use_json)
     if args.command == "download":
         from .commands_download import _cmd_download
         return _cmd_download(args, use_json)
     if args.command == "cookies":
         from .cookies_command import _cmd_cookies
         return _cmd_cookies(args, use_json)
+    if args.command == "gdrive":
+        from .commands_gdrive import _cmd_gdrive
+        return _cmd_gdrive(args, use_json)
     return None
 
 

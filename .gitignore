@@ -21,3 +21,9 @@ auth*.json
 
 # Review notes: program-specific, kept out of version control.
 REVIEW.md
+# Staging/design documents (and their backups): kept local, never pushed.
+docs/Staging for Google Drive Integration*
+
+# A user's own dependency lock and its list (see tools/lock_dependencies.py --local): never pushed, never overwritten by an update.
+requirements.local.in
+requirements.local.lock

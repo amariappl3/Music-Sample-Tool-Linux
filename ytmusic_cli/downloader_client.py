@@ -21,7 +21,7 @@ from .constants import (
 )
 from .hardening import (
     _clamp_text, _peer_credentials_ok, _reap_child,
-    _resolve_tool, _safe_json_load, _trace,
+    _resolve_tool, _safe_json_load, _trace, redact_tree,
 )
 from .storage import _file_lock
 from .cookie_files import _atomic_write_private
@@ -198,14 +198,16 @@ def _save_report(entry: dict[str, Any]) -> bool:
         with _file_lock(path.with_name(path.name + ".lock")):
             reports = _load_reports(keep_times=True)
             old = next((r for r in reports if r["job"] == entry["job"]), None)
-            merged = dict(entry)                  # `entry` itself stays as the caller made it, for a retry
+            # Secrets hidden in every string of the new results; `entry` itself stays as made, for a retry.
+            clean = redact_tree(dict(entry))
+            merged = dict(clean)
             if old is not None:
                 reports.remove(old)
                 for key in ("tracks", "ok", "parked", "answered", "auto"):
-                    merged[key] = old[key] + entry[key]
-                merged["label"] = entry["label"] or old["label"]
-                merged["notes"] = old["notes"] + entry["notes"]
-                merged["failed"] = old["failed"] + entry["failed"]
+                    merged[key] = old[key] + clean[key]
+                merged["label"] = clean["label"] or old["label"]
+                merged["notes"] = old["notes"] + clean["notes"]
+                merged["failed"] = old["failed"] + clean["failed"]
             cutoff = int(time.time()) - int(_DL_NOTE_LIFETIME)
             reports = [_drop_expired(r, cutoff) for r in (reports + [merged])[-_DL_MAX_REPORTS:]]
             _atomic_write_private(path, json.dumps(reports).encode("utf-8"))

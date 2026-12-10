@@ -1184,6 +1184,125 @@ WHAT HAPPENS TO THE COOKIES
       you, at most 1 MB.
     - Cookie names and values are never printed.
 """,
+    "overrides": """\
+overrides: keeping your own setup through updates
+
+Two things can be customised, and only these two:
+
+  ~/.config/ytmusic-cli/overrides.toml     (chmod 600; it changes safety limits)
+      mpv_min_version = "0.38.0"     the oldest mpv install.py accepts (lowest allowed: 0.34.0)
+      python_version  = "3.15"       the Python the environment is built with (lowest allowed: 3.13);
+                                     needs your own lock, below
+
+  your own lock: list the libraries you want in requirements.local.in, then run
+      python tools/lock_dependencies.py --local
+  It writes requirements.local.lock (every file still hash-pinned). install.py uses it instead of
+  the project's lock; updates never change it, and warn when requirements.in changed under it.
+
+An mpv older than 0.42.0 still warns at every start: 0.42.0 refuses control characters in playlist
+entries (a security fix) and no setting switches that warning off.
+
+Never configurable: hash pinning, refusing to run as root, the link and permission rules, the
+allowed-hosts list, the secret rules.
+
+Everything in force is listed as "Customised:" by `{prog} transfer --status`, `download --status` (and
+--json), the window's Downloads page and the self-check, so a bug report shows it. A file that
+is not private, a value below its lowest allowed value, or an unknown key is ignored WITH a sentence.
+""",
+    "transfer": """\
+transfer: see and stop what the background downloader is doing
+
+  {prog} transfer [--status]    the threads (downloads 1 to 3, Drive uploads on 4), uploads in
+                                progress, waiting questions and the latest jobs
+  {prog} transfer --log JOB     the warnings a job logged (kept 48 hours)
+  {prog} transfer --stop        end the downloader (a file in progress finishes first)
+
+Same as `{prog} download --status`, `--log` and `--stop`. See: help download, help gdrive.
+""",
+    "gdrive": """\
+GDRIVE: SIGNING IN TO GOOGLE DRIVE
+
+    {prog} gdrive status      who is signed in and when the sign-in lapses (the default)
+    {prog} gdrive login       sign in with your browser
+    {prog} gdrive logout      revoke the token at Google and delete it here (--yes skips the question)
+    {prog} gdrive upload PATH...   upload audio files (or a folder) to your Drive
+    {prog} gdrive folder [NAME|--clear]   show, set or forget the default Drive folder for uploads
+                              (the window's Settings has the same field)
+    {prog} transfer           status of downloads and uploads (also --log JOB, --stop)
+
+
+UPLOADING
+    {prog} gdrive upload ~/Music/YTMusic/Album --recursive
+    Options: --remote-folder NAME_OR_ID   the Drive folder (a name, made if missing, or a folder ID;
+                                          default: ytmusic-cli)
+             --recursive                  also go into folders below a folder
+             --allow-outside-library      allow files outside your library (every other check stays)
+             --convert-to FORMAT          convert each file first (m4a, mp3, opus, flac, wav) and upload the
+                                          converted one; --quality sets the bitrate or bit depth
+             --keep / --replace           with --convert-to: keep the originals (default), or move them to
+                                          your desktop Trash once Drive's copy is verified (never deleted;
+                                          kept if the Trash cannot take them)
+             --replace-remote             an earlier upload of the same name goes to Drive's trash once the
+                                          new one is verified (otherwise the new one gets "(2)")
+             --yes                        do not ask before sending
+             --wait                       stay until it has finished
+    It shows what will be sent and asks first. The background downloader then uploads ONE file at a time;
+    while it does, download thread 2 waits (thread 1 keeps downloading). Follow it with `download --status`;
+    the result and any reason a file was not uploaded are in the job report and `download --log JOB`.
+
+WHAT IS NEVER UPLOADED (checked before a single byte is sent, and again just before each file)
+    * anything that is not audio: .m4a .mp3 .opus .flac .wav only, and the bytes must really be that audio
+      (a renamed file is refused); a video stream is refused (a cover picture inside is fine); at most 12 hours
+    * links (a symbolic link anywhere in the path), hidden files and folders, empty files, files others can write
+    * anything in your settings, keyring, ssh or gpg folders, browser profiles, system folders or this
+      program's own folder, even with --allow-outside-library
+    * more than 2 GiB per file, 1000 files or 20 GiB per job: one over the limit refuses the whole job
+    A file whose name is already in the Drive folder is uploaded as "name (2).ext" and you are told. Each
+    upload is checked against Drive's size and MD5; a copy that does not match is moved to Drive's trash.
+    Nothing is ever deleted for good, and your local files are never changed.
+    Failures are retried (waits of 2, 4, 8, 16, 32 seconds); a full Drive or a lapsed sign-in is not retried.
+
+ONE PERMISSION, NOTHING MORE
+    The tool asks Google for "drive.file": it can see and change only files
+    it creates itself. It cannot read the rest of your Drive. If Google ever
+    grants anything else, the sign-in is refused, the token is revoked and
+    nothing is saved.
+
+WHAT YOU NEED
+    1. The desktop keyring (unlocked). The sign-in token is kept ONLY there;
+       it is never written to a file. Over SSH, or without secret-tool and
+       gnome-keyring, Drive is not available:
+           sudo apt install libsecret-tools gnome-keyring
+       The check runs before your browser opens, so you are told at once.
+    2. A Google client-ID file (a one-time setup by whoever runs the project's
+       Google Cloud app: an OAuth client of type "Desktop app"). Save it as
+           ~/.config/ytmusic-cli/gdrive-client.json
+       and make it private:  chmod 600 ~/.config/ytmusic-cli/gdrive-client.json
+       It holds {"client_id": "...", "client_secret": "..."} (Google's own
+       downloaded file works as it is). To keep it elsewhere, name it in
+       ~/.config/ytmusic-cli/gdrive.json:  {"client_file": "/path/to/file"}
+    3. While the app is in Google's "Testing" mode, your Google account must be
+       listed as a test user, and Google ends each sign-in after 7 days:
+       `gdrive status` shows the date, and you run `gdrive login` again. Google
+       may show an "unverified app" screen; that is expected for Testing mode.
+
+HOW THE SIGN-IN STAYS SAFE
+    * The browser returns to an address on your own computer only
+      (127.0.0.1, a random port) and only a reply carrying a secret one-time
+      value is accepted. It waits 3 minutes, then gives up.
+    * The tool only talks to Google's sign-in and Drive servers, over HTTPS,
+      and never follows a redirect.
+    * Tokens, codes and the client secret are hidden from every message, log
+      and trace line, and are never placed in a child program's environment.
+
+IF SOMETHING GOES WRONG
+    "needs the desktop keyring"      unlock or install it (see above)
+    "client-ID file was not found"   step 2 above
+    "can be read by other accounts"  chmod 600 the file
+    "no longer valid"                run `{prog} gdrive login` again
+    You can also revoke by hand: myaccount.google.com > Security >
+    Third-party access, then remove this app.
+""",
     "security": """\
 SECURITY AND YOUR LOGIN
 

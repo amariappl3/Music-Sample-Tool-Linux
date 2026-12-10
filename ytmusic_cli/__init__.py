@@ -31,6 +31,13 @@ MODULE MAP (15.1.3)   (the window, ytmusic_gui, has its own map in its __init__.
                                  gpg-agent and `cookies keep`
     signin.py         5c-2       browser sign-in, the browser check,
                                  which login a command uses
+    commands_gdrive.py -         the `gdrive` command (sign in, upload, folder, files)
+    gdrive_auth.py    -          Google sign-in (drive.file only), tokens in the keyring, default folder
+    gdrive_client.py  -          the Google Drive web calls (Google hosts only, resumable upload)
+    gdrive_files.py   -          which files may be uploaded (audio only, no links, library only)
+    gdrive_queue.py   -          the upload jobs: caps, convert first, replace, verify
+    local_trash.py    -          moving a file to the desktop Trash (never a permanent delete)
+    overrides.py      -          overrides.toml: the two settings you may lower, always reported
     cookies_command.py 14b       the `cookies` command
     notes.py          -          your notes on songs, albums, playlists and
                                  artists (notes.json)

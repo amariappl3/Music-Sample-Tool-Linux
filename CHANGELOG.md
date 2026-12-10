@@ -63,14 +63,14 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            the window can pick "Newest first" or "Oldest first (from episode 1)" (new box on the Downloads tab, used
            only for podcasts, like `download --order`); services.start_download takes `order` and refuses an unknown
            order, or an order for a song, album or playlist. (2) File > Import notes also asks whether to bring the
-           bundle's tracks in (No = notes only, like `note --import --no-audio`). New tests/test_15_1_2_sync.py (stress
+           bundle's tracks in (No = notes only, like `note --import --no-audio`). New tests/test_15_1_3_sync.py (stress
            test U list) and checks in tests/test_14_gui.py.
     - NEW  The window's Downloads tab has the saved-for-later actions too: "Save failed for later", "Queue saved
            downloads" (asks first when the wait is not over, then queues with --now) and "Clear saved" (asks first), and
            its status text shows the same "Saved for later" line. The command and the window now run the same code
            (commands_download._defer_request / _run_later; services.save_for_later, queue_saved_for_later,
            clear_saved_for_later, saved_for_later; DownloadStatus.deferrable). Eight window checks in
-           tests/test_14_gui.py and a section 7 in tests/test_15_1_2_later.py.
+           tests/test_14_gui.py and a section 7 in tests/test_15_1_3_later.py.
     - NEW  Downloads saved for later. When YouTube limits your connection, downloads fail with "Requested format
            is not available" (or HTTP 429), and trying again at once only makes it worse. `download --defer
            [--hours N]` moves every track that failed that way (and every waiting "failed" question about
@@ -86,7 +86,7 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            the tracks the limit stopped (and expired unanswered "failed" questions about it) for later with the
            default wait, and writes a note in a report of its own ("saved for later") so `download --status`
            shows it, or says loudly that saving failed; `download --stop` and a killed process do not save
-           (run `--defer` first). New module ytmusic_cli/later.py; new tests/test_15_1_2_later.py (stress test U list).
+           (run `--defer` first). New module ytmusic_cli/later.py; new tests/test_15_1_3_later.py (stress test U list).
 
     - FIX  "Requested format is not available" no longer sends you to "update yt-dlp" first. YouTube answers a
            connection it is limiting (HTTP 429, "not a bot") by hiding the audio formats, and yt-dlp then reports
@@ -157,7 +157,7 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
     - CHG  tools/lock_dev_tools.py and requirements-dev.in name the committed lock files (they named a
            launcher/lock/ folder and a `ytmusic launcher dev-tools` command that do not exist).
            tools/check_copies.py lists the new platform-only lock files.
-    - TEST tests/test_15_1_2_review.py (46 checks; both stress runners run it) covers the podcast and
+    - TEST tests/test_15_1_3_review.py (46 checks; both stress runners run it) covers the podcast and
            wording fixes above and each security fix: the -I/-S flags and the short environment (run for real
            through the launcher), cookie-free kept answers and their lifetime, the ffmpeg whitelist
            (on real files when ffmpeg is installed), the launcher's Python checks (run with sh), and
