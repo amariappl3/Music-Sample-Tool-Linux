@@ -50,7 +50,6 @@ LINUX_ONLY: dict[str, str] = {
     "requirements-dev-linux-x86_64.lock": "the developer tools' Linux pins (tools/lock_dev_tools.py --family linux)",
     "requirements-dev-linux-aarch64.lock": "the developer tools' Linux pins for ARM",
     "docs/beginner-guide-updates.md": "outline chapters for the Linux Beginner Guide (the Mac guide is authored separately)",
-    "CLAUDE.md": "the project instructions for Claude Code; Linux is built first, the Mac copy follows",
     # Google Drive upload and its prerequisites (staging doc, U14): Linux-only until the Mac port (milestone M8),
     # which moves each of these to "identical on both copies" and deletes its line here.
     "ytmusic_cli/gdrive_auth.py": "Drive sign-in (M1); Linux-only until the Mac port (M8)",

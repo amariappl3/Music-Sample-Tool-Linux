@@ -31,3 +31,6 @@ docs/Staging for Google Drive Integration*
 # A user's own dependency lock and its list (see tools/lock_dependencies.py --local): never pushed, never overwritten by an update.
 requirements.local.in
 requirements.local.lock
+
+# Project instructions for Claude Code: kept out of version control.
+CLAUDE.md
