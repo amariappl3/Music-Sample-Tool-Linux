@@ -1059,6 +1059,25 @@ check("a save based on the version shown works", store.set("song:AAAAAAAAAAA", "
       is not None and store.get("song:AAAAAAAAAAA").text == "new")
 check("expected=0.0 means 'there was none': refused when one exists",
       isinstance(_raises(lambda: store.set("song:AAAAAAAAAAA", "z", expected=0.0)), notes.NoteChanged))
+# 15.4.1: the `updated` stamp is the note's version, so a save in the same millisecond must still change it.
+_elsewhere = notes.NotesStore(store.path.parent)
+_missed = 0
+for _n in range(50):
+    _shown = store.set("song:AAAAAAAAAAA", f"shown {_n}")
+    _elsewhere.set("song:AAAAAAAAAAA", f"changed elsewhere {_n}")       # right after, often in the same ms
+    _missed += not isinstance(_raises(lambda: store.set("song:AAAAAAAAAAA", "stale", expected=_shown.updated)),
+                              notes.NoteChanged)
+check("a change made elsewhere right after a save (same millisecond) is still noticed: 50 of 50",
+      _missed == 0, f"{_missed} missed")
+import types as _types  # noqa: E402
+_real_time_module = notes.time
+notes.time = _types.SimpleNamespace(time=lambda: 1_000.0)             # notes.py's clock only: set back
+try:
+    _back = store.set("song:AAAAAAAAAAA", "after the clock went back")
+finally:
+    notes.time = _real_time_module
+check("... and a clock set back still gives a later stamp than the last save",
+      _back is not None and _back.updated > _shown.updated, f"{_back} {_shown.updated}")
 check("empty text deletes", store.set("song:AAAAAAAAAAA", "  ") is None and store.get("song:AAAAAAAAAAA") is None)
 import json as _json  # noqa: E402
 store.path.write_text(_json.dumps({"format": 1, "notes": {
