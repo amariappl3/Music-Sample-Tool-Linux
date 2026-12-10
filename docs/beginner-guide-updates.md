@@ -278,7 +278,7 @@ two steps.
 * **Never "clean" a path.** `services._upload_args` passes paths exactly as given. Removing a control character
   from `a<newline>b.mp3` gives `ab.mp3`, a different file that may exist; the guards refuse the original with a
   reason instead. Test 5g proves it with a real `ab.mp3` present.
-* **Keeping window and command in step.** `tests/test_15_4_0_sync.py` section 3 lists every `gdrive upload` flag
+* **Keeping window and command in step.** `tests/test_15_4_1_sync.py` section 3 lists every `gdrive upload` flag
   as either a dialog field or terminal-only (with its line on the Help page). A new flag in neither list fails
   the self-check. This check exists because Drive upload first shipped with no window button at all.
 * Tests: `tests/test_gdrive_window.py` sections 5 and 6 (Qt offscreen, the real work runner, a fake downloader);
@@ -320,7 +320,7 @@ moving code into its own module can remove an import cycle.
   function to dodge the cycle. Here it imports nothing from either, so `later.py` imports it at the top like
   any other module, and reading the saved-for-later list no longer loads the whole downloader.
 * Tests: `tests/test_14_core.py` (each field refused with a wrong type), `tests/test_14_podcasts.py` (the
-  podcast field), `tests/test_15_4_0_later.py` (a batch from saved tracks).
+  podcast field), `tests/test_15_4_1_later.py` (a batch from saved tracks).
 
 # Chapter addition: "Retry or skip?" for failed uploads (`ytmusic_cli/gdrive_queue.py`, `background.py`)
 
@@ -374,7 +374,7 @@ What to teach: how to chase a bug that shows up one run in ten, and why "it pass
 
 What to teach: measure before changing, and know when you have reached the floor.
 
-* **Measure the parts.** `python -c pass` takes ~10 ms; `python 15.4.0_Linux.py --version` ~70 ms;
+* **Measure the parts.** `python -c pass` takes ~10 ms; `python 15.4.1_Linux.py --version` ~70 ms;
   `./ytmusic --version` was ~155 ms. So the shell launcher cost more than the whole program. `strace -f -e
   trace=execve` counted 50 helper programs (find, ls, awk ...) per command, each ~1.5 ms.
 * **Same checks, fewer programs.** `find A B C -maxdepth 0 ... -print` checks many paths in one program and

@@ -36,7 +36,7 @@ if os.getuid() == 0:
     sys.exit(0)
 
 PROJECT = Path(__file__).resolve().parent.parent
-ENTRY = PROJECT / "15.4.0_Linux.py"
+ENTRY = PROJECT / "15.4.1_Linux.py"
 ROOT = Path(tempfile.mkdtemp(prefix="t14-speed-"))
 HOME = ROOT / "home"
 HOME.mkdir()

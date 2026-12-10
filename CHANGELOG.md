@@ -165,6 +165,28 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            1366 x 768 and an 800 x 600 screen (skipped without PySide6). test_14_fixes, test_14_state_safety and test_14_install expect
            the new flags and wording.
 
+## CHANGES IN 15.4.1 (over 15.4.0) — a skip that could leave mpv silent, notes saved over a newer version, faster commands
+
+    - FIX  Skipping a track in its first ~50 ms (e.g. a skip sent right after `play`) could leave mpv on
+           the next track without playing it while something kept asking mpv for its state (about 1 skip
+           in 8 in tests/test_14_speed.py; mpv 0.42.0). skip() and back() now let the current track play
+           0.1 s first, waiting at most 0.25 s: a skip of a track that is playing does not wait, one in a
+           track's first 0.1 s or while a stream is still loading waits up to 0.25 s. The window's Next and
+           Previous run on the player thread, so the window never freezes for it.
+    - CHG  Faster commands. The ./ytmusic launcher checks its paths together, starting about 18 helper
+           programs instead of 50 (the same checks, exit codes and messages, compared over 32 set-ups;
+           with two problems at once it may name a different one first): about 50 ms less per command.
+           The queue's library folder is resolved once per read instead of once per entry, the stray-mpv clean-up reads a process's environment only when it is an mpv, and
+           later.py is loaded only for --hours. `--version` 155 -> 98 ms, `queue list` 222 -> 154 ms.
+    - FIX  Notes: a change made somewhere else (a terminal, another window) in the same millisecond as
+           your last save went unnoticed, so a save from your text editor could replace it (207 of 300
+           back-to-back saves in a test). Each save's stamp is now at least 1 ms after the note's last one,
+           also when the clock was set back. This was the occasional failure of test_14_gui's "never over
+           a version changed somewhere else since".
+    - CHG  Every function has type annotations (18 were missing); ruff and mypy are clean.
+    - TEST test_14_play_queue drives the real skip()/back() against a scripted mpv; test_14_core checks 50
+           back-to-back note saves and a clock set back. Each check fails when its fix is removed.
+
 ## CHANGES IN 15.4.0 (over 15.1.3) — Google Drive upload (Linux only for now), user overrides, secret redaction, privacy policy and terms
 
     - NEW  Google Drive upload. `gdrive login` / `status` / `logout` sign in with your own OAuth client
@@ -214,17 +236,6 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            of background.py, as did the checks of an "upload" request (gdrive_queue.check_upload_request)
            and the saved-answer key (answers._question_signature); background.py is under the 1,300-line
            guideline again, and later.py imports the track check without a cycle.
-    - FIX  Skipping a track in its first ~50 ms (e.g. a skip sent right after `play`) could leave mpv on
-           the next track without playing it while something kept asking mpv for its state (about 1 skip
-           in 8 in tests/test_14_speed.py; mpv 0.42.0). skip() and back() now let the current track play
-           0.1 s first, waiting at most 0.25 s: a skip of a track that is playing does not wait, one in a
-           track's first 0.1 s or while a stream is still loading waits up to 0.25 s. The window's Next and
-           Previous run on the player thread, so the window never freezes for it.
-    - CHG  Faster commands. The ./ytmusic launcher checks its paths together, starting about 18 helper
-           programs instead of 50 (the same checks, exit codes and messages, compared over 32 set-ups;
-           with two problems at once it may name a different one first): about 50 ms less per command. The queue's library folder is resolved once per read instead of once
-           per entry, the stray-mpv clean-up reads a process's environment only when it is an mpv, and
-           later.py is loaded only for --hours. `--version` 155 -> 98 ms, `queue list` 222 -> 154 ms.
     - TEST Offline Drive suites against an in-memory FakeDrive (test_gdrive_auth/files/upload/replace/
            window/retry) and test_overrides, all run by the self-check. test_15_4_0_sync fails when a
            `gdrive upload` flag is neither in the window's dialog nor declared terminal-only. The Mac copy
