@@ -143,6 +143,13 @@ folders = files.refused_folders()
 check("3e the list names the runtime and settings folders and ~/.ssh ~/.gnupg",
       os.path.realpath(_TMP / "run") in folders and os.path.realpath(_TMP / "cfg") in folders
       and os.path.realpath(_TMP / ".ssh") in folders and os.path.realpath(_TMP / ".gnupg") in folders)
+check("3e2 the Mac's private folders are on the same list (~/Library, ~/.Trash, /System, /private/etc)",
+      all(os.path.realpath(x) in folders for x in (_TMP / "Library", _TMP / ".Trash", "/System", "/private/etc",
+                                                  "/Library/Keychains")))
+mac_keychain = make(_TMP / "Library" / "Keychains", "login.mp3")
+check("3e3 ... so a file in ~/Library/Keychains is refused even with --allow-outside-library",
+      "settings, keys or system" in (reason(mac_keychain, root=Path("/"), outside=True) or ""),
+      str(reason(mac_keychain, root=Path("/"), outside=True)))
 check("3f a folder whose NAME merely starts the same is not mistaken for a refused one", files._inside("/a/bc/x", "/a/b") is False
       and files._inside("/a/b/x", "/a/b") is True)
 

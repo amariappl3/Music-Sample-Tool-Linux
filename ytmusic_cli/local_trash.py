@@ -1,4 +1,4 @@
-"""ytmusic_cli/local_trash.py: move a file to the desktop Trash, as the freedesktop.org Trash specification says.
+"""ytmusic_cli/local_trash.py: move a file to the Trash (Linux: the freedesktop.org Trash specification; Mac: ~/.Trash).
 
 Overview: Beginner Guide, chapter "ytmusic_cli/local_trash.py".
 
@@ -18,10 +18,17 @@ The rules of the specification that matter here:
     * the Trash folders are made 0700 and must belong to you and not be links.
 The function checks the file is the one the caller saw (device and inode) and a regular file, so a swapped-in
 link is never moved.
+
+On a Mac (one file for both copies, so the branch is here): a file on the same drive as your home folder is
+renamed into ~/.Trash. macOS keeps no .trashinfo, so Finder's Put Back does not know it; drag it back out to
+restore it. A file on another drive is KEPT (macOS's per-drive /Volumes/X/.Trashes folders are made by
+Finder, and nothing is copied across drives). If macOS does not let the tool use the Trash (it protects
+~/.Trash), the file is kept and the message says why.
 """
 
 import os
 import stat
+import sys
 import time
 from pathlib import Path
 from typing import Optional
@@ -92,6 +99,37 @@ def _trash_folders(source: Path, home_trash: Path) -> tuple[Path, Path, Optional
     return _private_folder(base / "files"), _private_folder(base / "info"), topdir
 
 
+def _on_mac() -> bool:
+    """True on macOS (read each time, so the tests can try both branches). Called by: trash_file()."""
+    return sys.platform == "darwin"
+
+
+def _default_home_trash() -> Path:
+    """The Trash a file on the home drive goes to: ~/.Trash on a Mac, else $XDG_DATA_HOME/Trash.
+
+    Called by: trash_file().
+    """
+    if _on_mac():
+        return Path.home() / ".Trash"
+    data = os.environ.get("XDG_DATA_HOME", "")
+    return (Path(data) if data.startswith("/") else Path.home() / ".local" / "share") / "Trash"
+
+
+def _mac_trash_folder(source: Path, home_trash: Path) -> Path:
+    """The folder a Mac file goes to: `home_trash` when `source` is on the same drive, else YTMusicWrapperError.
+
+    Called by: trash_file().
+    """
+    try:
+        same_drive = os.stat(_mount_point(source)).st_dev == _device_of(home_trash)
+    except OSError:
+        same_drive = False
+    if not same_drive:
+        raise YTMusicWrapperError("on a Mac only files on the same drive as your home folder are moved to the "
+                                  "Trash; it was kept")
+    return _private_folder(home_trash)
+
+
 def _info_text(recorded: str) -> bytes:
     """The text of a .trashinfo: the original path (percent-encoded) and the local date and time.
 
@@ -119,26 +157,30 @@ def trash_file(path: Path, expect: Optional[tuple[int, int]] = None, *, home_tra
     if expect is not None and (before.st_dev, before.st_ino) != expect:
         raise YTMusicWrapperError("the file is not the one that was checked, so it was not moved to the Trash")
     if home_trash is None:
-        data = os.environ.get("XDG_DATA_HOME", "")
-        home_trash = (Path(data) if data.startswith("/") else Path.home() / ".local" / "share") / "Trash"
-    files_dir, info_dir, topdir = _trash_folders(absolute, home_trash)
-    recorded = str(absolute.relative_to(topdir)) if topdir is not None else str(absolute)
-    payload = _info_text(recorded)
+        home_trash = _default_home_trash()
+    info_dir: Optional[Path]
+    if _on_mac():
+        files_dir, info_dir, payload = _mac_trash_folder(absolute, home_trash), None, b""
+    else:
+        files_dir, info_dir, topdir = _trash_folders(absolute, home_trash)
+        payload = _info_text(str(absolute.relative_to(topdir)) if topdir is not None else str(absolute))
     for number in range(_TRASH_TRIES):
         name = absolute.name if number == 0 else f"{absolute.name}.{number}"
-        info_path = info_dir / f"{name}.trashinfo"
+        info_path = info_dir / f"{name}.trashinfo" if info_dir is not None else None
+        if info_path is not None:
+            try:
+                fd = os.open(info_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            except FileExistsError:
+                continue
+            except OSError as exc:
+                raise YTMusicWrapperError(f"the Trash could not be written ({exc.strerror or type(exc).__name__})") from None
         try:
-            fd = os.open(info_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
-        except FileExistsError:
-            continue
-        except OSError as exc:
-            raise YTMusicWrapperError(f"the Trash could not be written ({exc.strerror or type(exc).__name__})") from None
-        try:
-            with os.fdopen(fd, "wb") as handle:
-                handle.write(payload)
+            if info_path is not None:
+                with os.fdopen(fd, "wb") as handle:
+                    handle.write(payload)
             target = files_dir / name
             if os.path.lexists(target):
-                os.unlink(info_path)
+                _forget(info_path)
                 continue
             now = os.lstat(absolute)
             if (now.st_dev, now.st_ino) != (before.st_dev, before.st_ino):
@@ -155,8 +197,13 @@ def trash_file(path: Path, expect: Optional[tuple[int, int]] = None, *, home_tra
     raise YTMusicWrapperError("the Trash already holds too many files with that name")
 
 
-def _forget(info_path: Path) -> None:
-    """Remove a .trashinfo that was reserved but not used (its file was not moved). Called by: trash_file()."""
+def _forget(info_path: Optional[Path]) -> None:
+    """Remove a .trashinfo that was reserved but not used (its file was not moved); None (a Mac) does nothing.
+
+    Called by: trash_file().
+    """
+    if info_path is None:
+        return
     try:
         os.unlink(info_path)
     except OSError:

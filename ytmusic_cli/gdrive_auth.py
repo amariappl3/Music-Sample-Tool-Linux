@@ -11,7 +11,8 @@ What this module does
 Safety rules this file keeps (each one has a check in tests/test_gdrive_auth.py)
     * ONE permission only: drive.file (files this tool creates). A grant of anything else is refused,
       the token is revoked at once, and nothing is stored.
-    * Tokens live ONLY in the desktop keyring (keyring_logins.save_secret). No keyring, no Drive: there
+    * Tokens live ONLY in the system keyring (keyring_logins.save_secret: the desktop keyring on Linux, the
+      Keychain on a Mac). No keyring, no Drive: there
       is no file fallback. The keyring is checked BEFORE the browser opens.
     * Every connection goes to oauth2.googleapis.com or www.googleapis.com (exact match), over HTTPS,
       with certificate checking on, no redirects followed, timeouts and a size cap on every answer.
@@ -621,7 +622,8 @@ def _check_scope(granted: Any) -> None:
 def _check_keyring_first() -> None:
     """Fail now, before any browser opens, when the keyring cannot hold the token.
 
-    Cheap checks first (secret-tool installed, a desktop session exists), then one lookup: a locked
+    Cheap checks first (keyring_logins._require_keyring_tools: on Linux secret-tool and a desktop session,
+    on a Mac the Keychain backend), then one lookup: a locked
     or silent keyring is reported here, not after you have consented in the browser.
     Called by: login().
     """

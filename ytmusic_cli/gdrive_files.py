@@ -84,13 +84,16 @@ def refused_folders() -> list[str]:
 
     Settings and state of this tool, the desktop keyring and trash (~/.local/share), ~/.config (which holds
     browser profiles and more), ssh and gpg keys, certificates, Firefox and snap/flatpak app data, the
-    runtime folder, /proc /sys /dev /etc /run, and this program's own folder.
+    runtime folder, /proc /sys /dev /etc /run, and this program's own folder. On a Mac also ~/Library (the
+    Keychains, browser profiles, cookies, Mail), ~/.Trash, /System, /private/etc and /Library/Keychains.
+    One list for both systems: a folder that does not exist on this one refuses nothing.
     Called by: check_file().
     """
     home = Path.home()
     names = [home / ".config", home / ".local" / "share", home / ".cache", home / ".ssh", home / ".gnupg",
              home / ".pki", home / ".mozilla", home / ".var", home / "snap", Path("/proc"), Path("/sys"),
-             Path("/dev"), Path("/etc"), Path("/run"), Path(__file__).resolve().parent.parent]
+             Path("/dev"), Path("/etc"), Path("/run"), Path(__file__).resolve().parent.parent,
+             home / "Library", home / ".Trash", Path("/System"), Path("/private/etc"), Path("/Library/Keychains")]
     state = _private_state_dir()
     if state is not None:
         names.append(state)

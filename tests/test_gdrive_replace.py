@@ -51,6 +51,7 @@ client_mod = importlib.import_module("ytmusic_cli.gdrive_client")
 queue_mod = importlib.import_module("ytmusic_cli.gdrive_queue")
 files_mod = importlib.import_module("ytmusic_cli.gdrive_files")
 trash_mod = importlib.import_module("ytmusic_cli.local_trash")
+trash_mod._on_mac = lambda: False   # these checks are the freedesktop layout; 1r-1u check the Mac branch
 background = importlib.import_module("ytmusic_cli.background")
 commands_gdrive = importlib.import_module("ytmusic_cli.commands_gdrive")
 convert = importlib.import_module("ytmusic_cli.convert")
@@ -142,6 +143,7 @@ usb_file4 = plain(drive_top / "Music", "z.mp3")
 check("1n a .Trash that is a link is NOT used", trash_mod.trash_file(usb_file4).parent.parent.name == f".Trash-{uid}")
 
 importlib.reload(trash_mod)
+trash_mod._on_mac = lambda: False   # these checks are the freedesktop layout; 1r-1u check the Mac branch
 queue_mod.trash_file = trash_mod.trash_file
 evil = _TMP / "evilhome"
 evil.mkdir()
@@ -163,6 +165,35 @@ src7 = plain(LIB / "t7", "own.mp3")
 err = raises(trash_mod.trash_file, src7, None, home_trash=_TMP / "ownhome" / "Trash")
 os.getuid = real_getuid
 check("1q a Trash folder that belongs to someone else is refused and the file stays", err is not None and src7.exists(), str(err))
+
+# The Mac branch (one local_trash.py for both copies): ~/.Trash, no .trashinfo, another drive is kept.
+trash_mod._on_mac = lambda: True
+mac_home = _TMP / "machome"
+real_home = Path.home
+Path.home = classmethod(lambda cls: mac_home)  # type: ignore[assignment,method-assign]
+try:
+    mac_default = trash_mod._default_home_trash()
+finally:
+    Path.home = real_home  # type: ignore[method-assign]
+check("1r on a Mac the home Trash is ~/.Trash", mac_default == mac_home / ".Trash", str(mac_default))
+mac_trash = _TMP / "mac" / ".Trash"
+src8 = plain(LIB / "t8", "mac song.m4a", b"mac")
+w8 = trash_mod.trash_file(src8, (src8.stat().st_dev, src8.stat().st_ino), home_trash=mac_trash)
+check("1s on a Mac the file is renamed straight into ~/.Trash, with no files/ or info/ folders",
+      w8 == mac_trash / "mac song.m4a" and w8.read_bytes() == b"mac" and not src8.exists()
+      and not (mac_trash / "info").exists() and not (mac_trash / "files").exists(), str(w8))
+src9 = plain(LIB / "t9", "mac song.m4a", b"again")
+w9 = trash_mod.trash_file(src9, home_trash=mac_trash)
+check("1t ... a second file of that name gets the next name; the first is never overwritten",
+      w9.name == "mac song.m4a.1" and (mac_trash / "mac song.m4a").read_bytes() == b"mac")
+trash_mod._device_of = lambda p: -1
+src10 = plain(LIB / "t10", "far.m4a")
+err = raises(trash_mod.trash_file, src10, None, home_trash=mac_trash)
+check("1u on a Mac a file on another drive is KEPT, and the message says so",
+      err is not None and src10.exists() and "it was kept" in str(err), str(err))
+importlib.reload(trash_mod)
+trash_mod._on_mac = lambda: False   # these checks are the freedesktop layout; 1r-1u check the Mac branch
+queue_mod.trash_file = trash_mod.trash_file
 
 
 # ---------------------------------------------------------------- shared setup for 2 and 3

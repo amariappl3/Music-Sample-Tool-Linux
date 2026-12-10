@@ -165,7 +165,8 @@ install.find_python = lambda: sys.executable
 install.build_environment = lambda python, system, lock_, force: built.update(lock=lock_, python=python) or 0
 install.verify_environment = lambda lock_, venv: 0
 install.make_launcher_executable = lambda: None
-install.parse_args = lambda argv: {"check": False, "force": False, "desktop": False, "remove_desktop": False, "selfcheck": False}
+install.parse_args = lambda argv: {"check": False, "force": False, "desktop": False, "remove_desktop": False, "selfcheck": False,
+                                   "app": False, "remove_app": False}   # the Mac installer also has --app
 install.HERE = proj
 (proj / "requirements.lock").write_text("main\n")
 
