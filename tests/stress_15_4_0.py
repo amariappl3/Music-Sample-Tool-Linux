@@ -1981,7 +1981,7 @@ try:
                             ("test_secrets_redaction.py", 300), ("test_gdrive_auth.py", 300),
                             ("test_gdrive_files.py", 300), ("test_gdrive_upload.py", 300),
                             ("test_gdrive_replace.py", 300),
-                            ("test_gdrive_window.py", 300),
+                            ("test_gdrive_window.py", 300), ("test_gdrive_retry.py", 300),
                             ("test_overrides.py", 300)):
             run_test_file(name, limit)
 

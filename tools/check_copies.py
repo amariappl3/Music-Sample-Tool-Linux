@@ -72,6 +72,7 @@ LINUX_ONLY: dict[str, str] = {
     "tests/test_gdrive_upload.py": "Drive upload checks (M2); Linux-only until M8",
     "tests/test_gdrive_replace.py": "convert-then-upload and replace checks (M3); Linux-only until M8",
     "tests/test_gdrive_window.py": "transfer command and Settings field checks (M4); Linux-only until M8",
+    "tests/test_gdrive_retry.py": "the retry/skip question for failed uploads; Linux-only until M8",
     "tests/test_overrides.py": "user setup checks (M5); Linux-only until M8",
     "tests/test_secrets_redaction.py": "secret-canary checks (M0); Linux-only until M8",
 }

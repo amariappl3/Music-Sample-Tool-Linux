@@ -298,7 +298,7 @@ def collect_files(paths: list[str], *, recursive: bool, library_root: Path, allo
     `source=True`: the files will be converted before upload (see check_file()).
     Raises YTMusicWrapperError when the job as a whole is over a cap (count or bytes) or nothing is left:
     nothing is sent in that case.
-    Called by: commands_gdrive._prepare_upload(), background.DownloaderSession.add_upload().
+    Called by: commands_gdrive._prepare_upload(), gdrive_queue.check_upload_request().
     """
     found = Collected([], [])
     suffixes = tuple(sorted(_source_suffixes())) if source else GDRIVE_UPLOAD_EXTS

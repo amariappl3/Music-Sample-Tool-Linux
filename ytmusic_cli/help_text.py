@@ -1250,6 +1250,15 @@ UPLOADING
     while it does, download thread 2 waits (thread 1 keeps downloading). Follow it with `download --status`;
     the result and any reason a file was not uploaded are in the job report and `download --log JOB`.
 
+WHEN FILES FAIL
+    Files that failed for a reason that may pass (the network, Drive, the sign-in, a full Drive) are not
+    given up on: the job asks ONE question, answered like a download question (`download --status` in a
+    terminal, or the window's Downloads page): retry sends those files again as the same job; skip leaves
+    them out. Sign in again or make room in Drive first if that was the reason. A file the checks refused
+    is never asked about (it would be refused again). A file converted before its upload failed is retried
+    from that copy, unless it changed. Unanswered for 6 hours, or when the downloader stops, the question
+    is dropped and the files are reported as not uploaded. With --wait the command says so and exits 1.
+
 IN THE WINDOW
     Downloads page > Upload to Drive ...: add files or a folder, pick the same options as above (each is
     named after its flag), then Check files. The window runs the same checks, shows the same lines and

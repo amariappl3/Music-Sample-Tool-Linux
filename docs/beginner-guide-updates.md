@@ -321,3 +321,28 @@ moving code into its own module can remove an import cycle.
   any other module, and reading the saved-for-later list no longer loads the whole downloader.
 * Tests: `tests/test_14_core.py` (each field refused with a wrong type), `tests/test_14_podcasts.py` (the
   podcast field), `tests/test_15_4_0_later.py` (a batch from saved tracks).
+
+# Chapter addition: "Retry or skip?" for failed uploads (`ytmusic_cli/gdrive_queue.py`, `background.py`)
+
+What to teach: how one program asks a person a question it cannot answer, without stopping its work, and how
+two locks are kept from deadlocking.
+
+* **Which failures are worth asking about.** A network error, a Drive error, a lapsed sign-in or a full Drive
+  may pass, so the files go into a `RetryFile` list. A file the guards refused would be refused again, and a
+  stop was your own choice: neither is asked about. Exercise: in `_upload_one`, find the `except` branch for
+  each case and say which list the file goes into.
+* **One question per job.** `_ask()` runs when a job ends and puts every retryable file in ONE
+  `UploadQuestion`. A full Drive can fail a thousand files at once; a thousand questions would be useless.
+* **Retry is a new job with the old number.** `answer("retry")` makes an `UploadJob` with `is_retry=True`, so
+  the report (which ADDS numbers together) does not count the files twice. A file converted before its upload
+  failed is in `ready`; `_convert_first` sends that copy, but only if its device, inode, size and time are
+  unchanged (otherwise it converts again: never send a file that changed while you were not looking).
+* **Two locks, one order.** The session's lock is always taken before the queue's lock, never the other way.
+  The queue only calls back into the session (question numbers, reports, the banner) after letting go of its
+  own lock. Exercise: draw the two threads of a deadlock if `_ask` called `new_question_id` while holding
+  `self._cond` and another thread was inside `status()`.
+* **Ending without an answer.** The upload thread checks every second for questions older than 6 hours;
+  `stop()` takes the rest. Both report the files as not uploaded, so a report never says "waiting" for ever.
+* Tests: `tests/test_gdrive_retry.py` (62 checks): one proves no call into the session is ever made with the
+  queue's lock held (a race test alone rarely hits a deadlock), one answers twelve jobs from four threads at
+  once, and one sends answers through the real socket. Each rule was broken on purpose to see its check fail.

@@ -568,7 +568,8 @@ class DownloadsPanel(QWidget, DeferredRefresh):
         question = next((q for q in self._questions if q.id == wanted), None)
         if question is None:
             return
-        picked = ask_choice(self, "A download needs your answer", question.text,
+        heading = "An upload needs your answer" if question.kind == "upload" else "A download needs your answer"
+        picked = ask_choice(self, heading, question.text,
                             [label for _key, label in question.choices],
                             check_text=("Use this answer for every question with the same "
                                         "problem, now and later in this session")

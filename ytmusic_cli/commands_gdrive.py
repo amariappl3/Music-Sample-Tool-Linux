@@ -257,7 +257,11 @@ def _gdrive_upload(args: argparse.Namespace, use_json: bool) -> int:
         print(f"Finished: {report.get('ok', 0)} of {report.get('tracks', 0)} uploaded.")
         for failure in report.get("failed") or []:
             print(f"  not uploaded: {_clamp_text(str(failure.get('title')), 80)}: {_clamp_text(str(failure.get('error')), 200)}")
-        return 1 if report.get("failed") else 0
+        waiting = report.get("parked", 0)
+        if isinstance(waiting, int) and waiting > 0:
+            print(f"  {waiting} file(s) failed for a reason that may pass and wait for your answer "
+                  f"(retry or skip): {PROG} download --status")
+        return 1 if report.get("failed") or (isinstance(waiting, int) and waiting > 0) else 0
     return 0
 
 

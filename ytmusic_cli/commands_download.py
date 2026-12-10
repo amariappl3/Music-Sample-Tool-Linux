@@ -455,6 +455,14 @@ def _describe_question(q: dict[str, Any]) -> str:
     title = _clamp_text(q.get("title") or "(untitled)", 120)
     raw_detail = q.get("detail")
     detail = raw_detail if isinstance(raw_detail, dict) else {}
+    if q.get("kind") == "upload":
+        names = [f'"{_clamp_text(str(n), 80)}"' for n in (detail.get("files") or [])[:5]]
+        raw_count = detail.get("count")
+        count = raw_count if isinstance(raw_count, int) and not isinstance(raw_count, bool) else len(names)
+        more = f" and {count - len(names)} more" if count > len(names) else ""
+        return (f"Upload job {detail.get('job')}: {count} file(s) were not uploaded "
+                f"({_clamp_text(detail.get('error') or 'unknown error', 200)}): {', '.join(names)}{more}. "
+                "If you signed in again, made room in Drive or the network is back, try them again.")
     if q.get("kind") == "failed":
         error_text = _clamp_text(detail.get("error") or "unknown error", 200)
         # The error alone ("Requested format is not available") sends people to the wrong fix, so the
@@ -487,7 +495,7 @@ def _ask_waiting_questions() -> None:
       - a question your saved answer already covers is never asked;
       - Enter leaves a question for later (not asked again this time).
     After each answer you may SAVE it for every question about the same
-    problem (_question_signature). Five wrong answers in a row, or the end
+    problem (answers._question_signature). Five wrong answers in a row, or the end
     of the input, stop the asking.
     Called by: _cmd_download_status().
     """
@@ -510,7 +518,7 @@ def _ask_waiting_questions() -> None:
         offered = _login_offered()[0] if q["kind"] == "login" else ""
         numbers = tuple(str(i) for i in range(1, len(choices) + 1))
         print("\n" + "=" * 60)
-        print("A DOWNLOAD NEEDS YOUR ANSWER")
+        print("AN UPLOAD NEEDS YOUR ANSWER" if q["kind"] == "upload" else "A DOWNLOAD NEEDS YOUR ANSWER")
         print("=" * 60)
         print(_describe_question(q))
         for number, (key, label) in zip(numbers, choices):
@@ -599,6 +607,10 @@ def _send_answer(q: dict[str, Any], key: str, apply_all: bool,
     if reply is not None and reply.get("ok") and "login" in answer:
         _hand_over_unlocked(answer["login"])
     if reply is not None and reply.get("ok"):
+        if q.get("kind") == "upload":
+            return "ok", ("Answered. Upload thread 4 sends those files again; follow it with "
+                          f"{PROG} download --status." if key == "retry"
+                          else "Skipped: those files are reported as not uploaded.")
         return "ok", ("Answered and saved: questions with the same problem are answered for you."
                       if reply.get("saved") else "Answered. Download thread 3 will carry it out.")
     if "already answered" in error:
@@ -711,11 +723,15 @@ def _status_lines(reply: Optional[dict[str, Any]]) -> list[str]:
         lines.append("  Upload thread 4: " + (f'uploading "{_clamp_text(str(sending), 120)}" ({_safe_int(uploads.get("percent"))}%)'
                                               if sending else "starting") + f"; {_safe_int(uploads.get('waiting_jobs'))} more job(s) waiting"
                      + " (download thread 2 waits until uploads finish)")
-    questions = [q for q in reply.get("questions") or [] if isinstance(q, dict)]
-    waiting = _waiting_questions(reply)
+    questions = [q for q in reply.get("questions") or [] if isinstance(q, dict) and q.get("kind") != "upload"]
+    waiting = [q for q in _waiting_questions(reply) if q.get("kind") != "upload"]
     queued = len(questions) - len(waiting)
     lines.append(f"  Download thread 3: {len(waiting)} question(s) waiting for your answer"
                  + (f"; {queued} answered and queued" if queued else ""))
+    upload_waiting = len(_waiting_questions(reply)) - len(waiting)
+    if upload_waiting:
+        lines.append(f"  Upload thread 4: {upload_waiting} job(s) with files that were not uploaded, "
+                     "waiting for your answer (retry or skip)")
     if reply.get("held"):
         lines.append(f"  {reply['held']} track(s) waiting for a free spot")
     if type(reply.get("deferrable")) is int and reply["deferrable"] > 0:

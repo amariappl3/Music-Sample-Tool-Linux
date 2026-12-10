@@ -38,6 +38,10 @@ _QUESTION_CHOICES: dict[str, tuple[tuple[str, str], ...]] = {
     # Made only when a SAVED answer was tried and did not work (see
     # DownloaderSession._resolve_question). It always waits for you.
     "failed": (("retry", "Try the same answer again"), ("drop", "Give up on this track")),
+    # An upload job's files that failed for a reason that may pass (gdrive_queue.UploadQueue._ask).
+    # One question per job; the answer cannot be saved for all.
+    "upload": (("retry", "Try uploading them again"),
+               ("skip", "Skip them (they stay on this computer, not in Drive)")),
 }
 
 

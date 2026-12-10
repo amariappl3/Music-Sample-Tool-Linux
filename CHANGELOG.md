@@ -180,6 +180,14 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            options as `gdrive upload` (each labelled with its flag); the window runs the command's checks,
            shows the same list and asks the same question, then queues the job only on Yes
            (services.gdrive_upload_preview / gdrive_upload). --yes and --wait stay terminal-only.
+    - NEW  Failed uploads ask "retry or skip?". Files that failed for a reason that may pass (network,
+           Drive, sign-in, a full Drive) wait in ONE question per job, answered like a download question
+           (`download --status`, the window's Downloads page): retry sends them again as the same job
+           (a file converted before the failure is sent from that copy unless it changed), skip reports
+           them as not uploaded. Files the guards refused and stopped files are never asked about. The
+           question is dropped after 6 hours or at a stop; `gdrive upload --wait` says files are waiting
+           and exits 1. The questions are held by the upload thread (thread 4), numbered with the download
+           questions, and keep the banner, the desktop notice and the idle exit in step.
     - NEW  PRIVACY.md and TERMS.md: the privacy policy (what the tool sends and stores, the upload feature's
            scope, the Google user data disclosure) and the terms of use (use only material you have the
            right to use). A project site (site/, published to GitHub Pages by .github/workflows/pages.yml)
@@ -200,8 +208,14 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
     - FIX  tools/check_copies.py compares only the files git counts (no false failures from .venv).
     - FIX  The window's upload summary named the built-in Drive folder even when your saved default was
            the one used.
+    - FIX  Upload jobs dropped by a stop before they started now list their files as not uploaded (they
+           were missing from the report's failures).
+    - CHG  ytmusic_cli/download_requests.py: the checks of a `download` request from the socket moved out
+           of background.py, as did the checks of an "upload" request (gdrive_queue.check_upload_request)
+           and the saved-answer key (answers._question_signature); background.py is under the 1,300-line
+           guideline again, and later.py imports the track check without a cycle.
     - TEST Offline Drive suites against an in-memory FakeDrive (test_gdrive_auth/files/upload/replace/
-           window) and test_overrides, all run by the self-check. test_15_4_0_sync fails when a
+           window/retry) and test_overrides, all run by the self-check. test_15_4_0_sync fails when a
            `gdrive upload` flag is neither in the window's dialog nor declared terminal-only. The Mac copy
            stays at 15.1.3 until the Drive work is ported (staging milestone M8).
 
