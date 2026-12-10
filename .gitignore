@@ -16,6 +16,10 @@ cookies*.json
 browser.json
 oauth*.json
 auth*.json
+# Google OAuth client files: the tool reads them from ~/.config/ytmusic-cli/, never from here.
+# Ignored so a copy downloaded or moved into the project can never be committed.
+gdrive-client.json
+client_secret*.json
 *.gpg
 .env
 

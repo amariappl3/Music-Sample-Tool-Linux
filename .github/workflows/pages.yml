@@ -1,0 +1,67 @@
+# Publishes the project site to GitHub Pages: site/index.md (the home page) plus PRIVACY.md and TERMS.md,
+# copied from the repository root at build time so the published policy is always the one in the code.
+# Google's OAuth consent screen links to these pages (home page, privacy policy, terms of service).
+#
+# Hardening:
+#   * every action is pinned to a full commit SHA (a moved tag cannot change what runs); the tag it was taken
+#     from is in the comment beside it. Update by resolving the new tag with `git ls-remote`.
+#   * the token gets only what Pages needs: read the code, write Pages, request an OIDC token for the deploy.
+#   * nothing from issues, pull requests or forks can trigger it: only a push to main or a manual run.
+#   * the build stops if a placeholder ([CONTACT ADDRESS], [JURISDICTION]) is still in either policy, so
+#     unfinished legal text is never published.
+
+name: Publish site (home page, privacy policy, terms)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - PRIVACY.md
+      - TERMS.md
+      - site/**
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1    # v7
+        with:
+          persist-credentials: false
+      - name: Refuse to publish placeholders
+        run: |
+          if grep -nE '\[(CONTACT ADDRESS|JURISDICTION)\]' PRIVACY.md TERMS.md; then
+            echo "::error::Fill in the placeholders above in PRIVACY.md / TERMS.md before publishing."
+            exit 1
+          fi
+      - name: Assemble the site
+        run: |
+          mkdir _site_src
+          cp -R site/. _site_src/          # everything in site/, e.g. a Search Console verification file
+          cp PRIVACY.md TERMS.md _site_src/
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d    # v6
+      - uses: actions/jekyll-build-pages@44a6e6beabd48582f863aeeb6cb2151cc1716697    # v1
+        with:
+          source: ./_site_src
+          destination: ./_site
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9    # v5
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346    # v5

@@ -48,6 +48,8 @@ Prefer to do it by hand? QUICK START.md has the manual setup as option 1.
   options, updates, and troubleshooting.
 - `./ytmusic help`: the built-in help. `./ytmusic help <topic>` shows one topic.
 - The beginner guide (Word or PDF): a tutorial for the code.
+- **[TERMS.md](TERMS.md)** and **[PRIVACY.md](PRIVACY.md)**: the terms of use (use only material you have
+  the right to use) and the privacy policy, including what the upload feature can and cannot access.
 
 ## Uninstall (Linux)
 

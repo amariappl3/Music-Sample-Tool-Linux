@@ -1,0 +1,12 @@
+# GitHub Pages (Jekyll) settings for the project site: the home page, PRIVACY.md and TERMS.md.
+# The pages workflow (.github/workflows/pages.yml) copies PRIVACY.md and TERMS.md from the repository root
+# beside index.md before building, so the published policy is always the one in the code.
+title: Music Sample Tool
+description: Open-source music tool for Linux. Privacy policy and terms of use.
+theme: jekyll-theme-primer
+plugins:
+  - jekyll-relative-links          # [Privacy Policy](PRIVACY.md) becomes a link to PRIVACY.html
+  - jekyll-optional-front-matter   # PRIVACY.md and TERMS.md need no front matter
+  - jekyll-titles-from-headings    # each page's title is its first heading
+relative_links:
+  enabled: true
