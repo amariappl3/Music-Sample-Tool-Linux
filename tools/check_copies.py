@@ -60,6 +60,7 @@ LINUX_ONLY: dict[str, str] = {
     "ytmusic_cli/local_trash.py": "the desktop Trash for --replace (M3); Linux-only until M8",
     "ytmusic_cli/overrides.py": "the user's own setup (M5); Linux-only until M8",
     "ytmusic_gui/upload_dialog.py": "the window's Upload to Drive dialog (M4); Linux-only until M8",
+    "ytmusic_cli/download_requests.py": "split out of background.py (staging section 20, R4); Linux-only until M8",
     "PRIVACY.md": "the privacy policy (with the upload feature's required disclosure); Linux-only until M8",
     "TERMS.md": "the terms of use; Linux-only until M8",
     "site/index.md": "the project site's home page (GitHub Pages is published from this repository only)",

@@ -40,7 +40,7 @@ What each one does:
 | ffmpeg (with ffprobe) | writing tags into downloaded files, and the **Convert** tool (it stops with a clear message without them) | optional, recommended |
 | libchromaprint-tools (fpcalc) | AcoustID checks of downloads (only when a key is set) | optional |
 | gnupg (gpg) | encrypted saved cookie profiles | optional, recommended |
-| libsecret-tools (secret-tool) | saved logins in the system keyring | optional, recommended |
+| libsecret-tools (secret-tool) | saved logins in the system keyring; **required** for Google Drive upload (its sign-in is kept only there) | optional, recommended |
 | libnotify-bin (notify-send) | a desktop notice when a download finishes | optional |
 | procps (pgrep) | finding stray players when the tool exits | optional, recommended |
 | firefox | taking cookies from a Firefox login (`./ytmusic help cookies`) | optional |
@@ -227,6 +227,48 @@ It writes one file, `ytmusic-cli.desktop`, into `~/.local/share/applications` fo
 - **Refused?** The message says why. A folder path with `"`, `\`, a backtick, `$` or `%` cannot be used in a menu entry; move the package to a plainer path. A launcher that is not executable needs `chmod +x ytmusic`.
 - **Not showing yet?** Some desktops need a moment, or a log-out and log-in, before a new menu entry appears.
 
+## Uploading to Google Drive (optional)
+
+The tool can copy audio files from your computer to your own Google Drive. It asks
+Google for one permission, "drive.file": it can see and change **only the files it
+uploads**, nothing else in your Drive. Your sign-in is kept only in the desktop
+keyring, never in a file. Full details: `./ytmusic help gdrive` and
+[PRIVACY.md](PRIVACY.md).
+
+1. **One-time setup: a Google client file.** Whoever runs the project's Google
+   Cloud app creates an OAuth client of type **Desktop app** and downloads its
+   JSON file. Save it, and make it private:
+
+       mv ~/Downloads/client_secret_*.json ~/.config/ytmusic-cli/gdrive-client.json
+       chmod 600 ~/.config/ytmusic-cli/gdrive-client.json
+
+   Never put this file in the package folder or share it (git ignores it if you do).
+2. **Sign in** (your browser opens; choose the account and allow the one permission):
+
+       ./ytmusic gdrive login
+       ./ytmusic gdrive status
+
+   Or use **Sign in to Drive** on the window's **Logins** page.
+3. **Upload.** The tool lists what it will send and asks first:
+
+       ./ytmusic gdrive upload ~/Music/YTMusic/Artist/Album --recursive
+
+   In the window: **Downloads** page, **Upload to Drive ...**. Uploads show in
+   `./ytmusic transfer --status` and on the Downloads page.
+4. **Sign out** when you like: `./ytmusic gdrive logout` (or **Sign out of Drive**).
+   It revokes the tool's access at Google and deletes the sign-in here.
+
+- **Only audio** (.m4a .mp3 .opus .flac .wav, checked by its contents), from your
+  library unless you add `--allow-outside-library`. Links, hidden files, your
+  settings and keys are always refused.
+- **Nothing is deleted for good.** `--replace-remote` moves an earlier upload of
+  the same name to Drive's trash; `--convert-to FORMAT --replace` moves the local
+  original to your desktop Trash.
+- **"needs the desktop keyring"**: install `libsecret-tools` and `gnome-keyring`
+  (step 1) and unlock the keyring. Drive upload does not work over SSH.
+- While the Google app is in **Testing** mode, Google ends each sign-in after 7
+  days: `gdrive status` shows the date; run `gdrive login` again.
+
 ## Developer tools (optional)
 
 The developer tools (ruff, mypy, pip-audit) have their own lock, so a normal
@@ -260,6 +302,9 @@ back if its own checks fail. Do the same in the Linux and the Mac copy.
   tool's own folder, next to the code.
 - Saved cookie profiles and logins are kept in private folders that only your
   account can read. Treat them like a password.
+- The Google Drive sign-in is kept only in the desktop keyring. The client file
+  (`~/.config/ytmusic-cli/gdrive-client.json`) and the default Drive folder
+  (`~/.config/ytmusic-cli/gdrive.json`) are private files in your settings folder.
 
 ## Moving or removing the tool
 

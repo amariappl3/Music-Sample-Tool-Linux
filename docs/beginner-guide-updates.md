@@ -301,3 +301,23 @@ two steps.
 * **Staleness:** a local lock records the sha256 of `requirements.in`; `local_lock_state` compares it, so a changed
   main list is reported instead of silently ignored.
 * **Always visible:** `active_customisations()` feeds `_status_lines` (CLI and window share it), `--json` and the self-check.
+
+# Chapter: Checking what arrives over the socket (`ytmusic_cli/download_requests.py`)
+
+What to teach: why a program trusts nothing another program sends it, even when both are "itself", and how
+moving code into its own module can remove an import cycle.
+
+* **Two processes, one rule.** `download` runs in your terminal; the background downloader is a separate
+  process listening on a socket. Anything on that socket is untrusted input. `_batch_from_request()` checks the
+  job (kind, mode, album length, 1 to 1000 tracks, one library folder) and `_task_from_dict()` checks each
+  track: every field's exact type (`type(value) is str`, not `isinstance`, so `True` is not taken for a
+  number), numbers in range, a YouTube-shaped ID, and a link that must equal `song_url(id)` exactly, so no
+  other address can be slipped in. Exercise: send a track whose `url` points elsewhere and read the refusal.
+* **`_Batch`** is the session's record of one command: its tracks and how many are done, so one report is
+  written when the last one finishes. A `@dataclass` with a computed `total` property.
+* **Why its own module.** It lived in `background.py`, which grew past the 1,300-line guideline (self-check
+  R4). It is also needed by `later.py`, which `background.py` imports; `later.py` had to import it inside a
+  function to dodge the cycle. Here it imports nothing from either, so `later.py` imports it at the top like
+  any other module, and reading the saved-for-later list no longer loads the whole downloader.
+* Tests: `tests/test_14_core.py` (each field refused with a wrong type), `tests/test_14_podcasts.py` (the
+  podcast field), `tests/test_15_4_0_later.py` (a batch from saved tracks).

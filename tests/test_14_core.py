@@ -851,7 +851,7 @@ cookie_files.store_download_format("m4a")
 
 print("18. download quality: per format, checked everywhere (14.3.2; 15.0.0: sample rate and channels moved to convert)")
 from dataclasses import asdict  # noqa: E402
-from ytmusic_cli import background  # noqa: E402
+from ytmusic_cli import download_requests  # noqa: E402
 from ytmusic_cli import ytdlp_run  # noqa: E402
 from ytmusic_cli import download_types  # noqa: E402
 from ytmusic_cli.constants import (  # noqa: E402
@@ -928,19 +928,19 @@ for args in (("m4a", "24bit"), ("opus", "16bit"), ("mp3", "999k")):
         check(f"a bad pairing is refused again just before yt-dlp runs {args}", True)
 task = download_types.TrackTask(video_id="AAAAAAAAAAA", url="https://music.youtube.com/watch?v=AAAAAAAAAAA",
                           title="t", audio_format="flac", audio_quality="24bit")
-got = background._task_from_dict(asdict(task))
+got = download_requests._task_from_dict(asdict(task))
 check("the background downloader takes a quality that fits the format", got.audio_quality == "24bit")
 for field, bad in (("audio_quality", "320k"), ("audio_quality", 24), ("audio_quality", ["24bit"]),
                    ("audio_quality", "x" * 500), ("audio_quality", None)):
     try:
-        background._task_from_dict(dict(asdict(task), **{field: bad}))
+        download_requests._task_from_dict(dict(asdict(task), **{field: bad}))
         check(f"... refused: {field}={str(bad)[:12]!r}", False)
     except services.YTMusicWrapperError:
         check(f"... refused: {field}={str(bad)[:12]!r}", True)
 missing = asdict(task)
 missing.pop("audio_quality")
 try:
-    background._task_from_dict(missing)
+    download_requests._task_from_dict(missing)
     check("a track without a quality is refused (the field is required)", False)
 except services.YTMusicWrapperError:
     check("a track without a quality is refused (the field is required)", True)

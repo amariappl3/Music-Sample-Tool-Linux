@@ -66,6 +66,8 @@ MODULE MAP (15.4.0)   (the window, ytmusic_gui, has its own map in its __init__.
     later.py          8b         downloads saved for later (`download --defer`, `--later`)
     job_notes.py      8b         warnings of background jobs: the job log and
                                  its 48-hour report notes
+    download_requests.py 8b      checking a `download` request from the socket, and the job
+                                 (_Batch) it becomes
     background.py     8b         the background downloader process
     playback.py       10, 11     mpv control, look-ahead, playback
     commands_player.py 14        `skip`, `pause`

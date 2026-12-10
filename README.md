@@ -40,6 +40,10 @@ Prefer to do it by hand? QUICK START.md has the manual setup as option 1.
   it offers, so these are preferences).
 - **Convert** audio files or whole folders to mp3, m4a, opus, flac or wav, with
   the bitrate, sample rate and channels you choose. It needs ffmpeg.
+- **Upload to Google Drive** (optional, Linux for now): copy audio files you choose
+  to your own Drive (`./ytmusic gdrive upload`, or **Upload to Drive** on the
+  window's Downloads page). It can see only the files it uploads. Setup:
+  QUICK START.md, "Uploading to Google Drive".
 - Everything works from the command line and from the window (`./ytmusic gui`).
 
 ## Where to read next

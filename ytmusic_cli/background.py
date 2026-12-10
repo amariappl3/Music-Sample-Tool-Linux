@@ -17,14 +17,14 @@ from pathlib import Path
 from typing import Any, Optional
 
 from .constants import (
-    _CONTROL_RE, _DL_IDLE_EXIT, _LATER_DEFAULT_HOURS, _LATER_MAX_TRACKS, _DL_MAX_QUESTIONS, _DL_MAX_TRACKS, _DL_MAX_WAITING, _DL_NORMAL_THREADS, _DL_NUMBER_MAX, _DL_QUESTION_MAX_AGE,
+    _CONTROL_RE, _DL_IDLE_EXIT, _LATER_DEFAULT_HOURS, _LATER_MAX_TRACKS, _DL_MAX_QUESTIONS, _DL_MAX_TRACKS, _DL_MAX_WAITING, _DL_NORMAL_THREADS, _DL_QUESTION_MAX_AGE,
     _DL_SOCKET_NAME, _DL_SOCKET_PATH_MAX,
-    _DL_MAX_UNSAVED_REPORTS, _DL_STOP_WAIT, _DL_TRACE_NAME, _MAX_INPUT, AUDIO_FORMATS, DOWNLOAD_KINDS, FALLBACK_ALBUM,
-    FALLBACK_ARTIST, PROG, YTMusicWrapperError, quality_problem,
+    _DL_MAX_UNSAVED_REPORTS, _DL_STOP_WAIT, _DL_TRACE_NAME, _MAX_INPUT, FALLBACK_ALBUM,
+    FALLBACK_ARTIST, PROG, YTMusicWrapperError,
 )
 from .hardening import (
-    _clamp_text, _env_flag, _is_valid_id, _new_staging_dir, _peer_credentials_ok,
-    _set_trace_file, _trace, song_url,
+    _clamp_text, _env_flag, _new_staging_dir, _peer_credentials_ok,
+    _set_trace_file, _trace,
 )
 from .storage import _true_category, LibraryIndex
 from .downloader_state import _dl_file, _notice_set
@@ -32,6 +32,9 @@ from .job_notes import job_scope, prune_old_logs
 from .keyring_logins import _is_unlocked_copy
 from .download import _download_track_safely
 from .download_types import Question, TrackTask
+from .download_requests import (   # checking an "add" request, and the _Batch it becomes
+    _album_check_note, _Batch, _batch_from_request,
+)
 from .later import later_add, later_hours_problem
 from .library_moves import sweep_leftovers
 from .login_errors import _looks_rate_limited
@@ -68,94 +71,10 @@ def _question_signature(question: "Question") -> Optional[str]:
         return "login:" + _clamp_text(str(question.detail.get("reason") or ""), 120)
     return question.kind
 
-_TASK_FIELD_TYPES: dict[str, type] = {
-    "video_id": str, "url": str, "title": str, "artist": str, "album": str,
-    "number": int, "total": int, "audio_format": str, "keep_video": bool,
-    "library_root": str, "skip_existing": bool, "verify_sidecar": bool, "audio_quality": str,
-}
-_TASK_OPTIONAL_TYPES: dict[str, type] = {
-    "track_number": int, "track_total": int, "cookie_source": str,
-}
-
-
-def _task_from_dict(data: Any) -> TrackTask:
-    """Check one track sent over the socket and turn it into a TrackTask.
-
-    Every field must have the right type, numbers must be in a sensible
-    range, the video ID must look like YouTube's and the link must be
-    exactly the one song_url() makes from it, so no other address can be
-    slipped in. The library folder is checked once per job, by
-    _batch_from_request(). Raises YTMusicWrapperError for anything else.
-    Called by: _batch_from_request().
-    """
-    if not isinstance(data, dict):
-        raise YTMusicWrapperError("a track in the request is not an object")
-    values: dict[str, Any] = {}
-    for key, wanted in _TASK_FIELD_TYPES.items():
-        value = data.get(key)
-        if type(value) is not wanted:
-            raise YTMusicWrapperError(f"track field {key!r} has the wrong type")
-        values[key] = value
-    flag = data.get("podcast", False)               # absent from a request made by an older version: not a podcast
-    if type(flag) is not bool:
-        raise YTMusicWrapperError("track field 'podcast' has the wrong type")
-    values["podcast"] = flag
-    for key, wanted in _TASK_OPTIONAL_TYPES.items():
-        value = data.get(key)
-        if value is not None and type(value) is not wanted:
-            raise YTMusicWrapperError(f"track field {key!r} has the wrong type")
-        values[key] = value
-    for key in ("number", "total", "track_number", "track_total"):
-        if values[key] is not None and not 0 <= values[key] <= _DL_NUMBER_MAX:
-            raise YTMusicWrapperError(f"track field {key!r} is out of range")
-    if not _is_valid_id(values["video_id"]):
-        raise YTMusicWrapperError("a track has an invalid video ID")
-    if values["url"] != song_url(values["video_id"]):
-        raise YTMusicWrapperError("a track's link does not match its video ID")
-    if values["audio_format"] not in AUDIO_FORMATS:
-        raise YTMusicWrapperError("a track has an unknown audio format")
-    problem = quality_problem(values["audio_format"], values["audio_quality"])
-    if problem:
-        raise YTMusicWrapperError("a track's encoding settings cannot be used: " + _clamp_text(problem, 160))
-    for key in ("title", "artist", "album"):
-        values[key] = _clamp_text(values[key])
-    source = values["cookie_source"]
-    if source is not None and (len(source) > _MAX_INPUT or _CONTROL_RE.search(source)):
-        raise YTMusicWrapperError("a track has an invalid login source")
-    return TrackTask(**values)
 
 
 # ---- the session itself -----------------------------------------------------
 
-@dataclass
-class _Batch:
-    """One `download` command, from the moment the session receives it.
-
-    The command is split into one queue entry per track; the batch counts
-    how many of them are finished so one report can be written at the end.
-    state: "queued", "running" or "done". expected is the album's track
-    count according to YouTube Music (None for a song or playlist).
-    Made by: _batch_from_request(). Used by: DownloaderSession.
-    """
-    id: int
-    kind: str
-    mode: str
-    tasks: list[TrackTask]
-    expected: Optional[int] = None
-    state: str = "queued"
-    done: int = 0
-    ok: int = 0
-    parked: int = 0
-    stopped: bool = False
-    failed: list[tuple[str, str]] = field(default_factory=list)
-
-    @property
-    def total(self) -> int:
-        """How many tracks the command had.
-
-        Read by: DownloaderSession.add_job(), _complete_locked(), _report_batch(), status().
-        """
-        return len(self.tasks)
 
 
 @dataclass
@@ -190,44 +109,6 @@ class _ParkedItem:
     tags: Optional[dict[str, Any]] = None
 
 
-def _album_check_note(kind: str, expected: Optional[int], queued: int) -> Optional[str]:
-    """One sentence comparing an album's listed length with the tracks queued, else None.
-
-    Called by: DownloaderSession.add_job(), DownloaderSession._report_batch().
-    """
-    if kind != "album" or not expected:
-        return None
-    if queued == expected:
-        return f"album length check: all {expected} tracks YouTube Music lists were queued"
-    return (f"album length check: YouTube Music lists {expected} tracks but {queued} "
-            f"were queued; the other {max(expected - queued, 0)} need --album-fill")
-
-
-def _batch_from_request(request: dict[str, Any], job_id: int) -> _Batch:
-    """Check an "add" request from a `download` command and make the _Batch.
-
-    Called by: DownloaderSession.add_job().
-    """
-    kind = request.get("kind")
-    if kind not in DOWNLOAD_KINDS:
-        raise YTMusicWrapperError("unknown download kind")
-    mode = request.get("mode")
-    if mode not in ("park", "yes"):
-        raise YTMusicWrapperError("unknown download mode")
-    expected = request.get("expected")
-    if expected is not None and (type(expected) is not int or not 1 <= expected <= 10000):
-        raise YTMusicWrapperError("the expected album length is not a sensible number")
-    raw_tasks = request.get("tasks")
-    if not isinstance(raw_tasks, list) or not 1 <= len(raw_tasks) <= _DL_MAX_TRACKS:
-        raise YTMusicWrapperError(f"a job needs between 1 and {_DL_MAX_TRACKS} tracks")
-    tasks = [_task_from_dict(item) for item in raw_tasks]
-    roots = {task.library_root for task in tasks}
-    if len(roots) != 1:
-        raise YTMusicWrapperError("all tracks in a job must use the same library folder")
-    root = Path(roots.pop())
-    if not root.is_absolute() or not root.is_dir():
-        raise YTMusicWrapperError("the library folder is not an existing absolute path")
-    return _Batch(id=job_id, kind=str(kind), mode=str(mode), tasks=tasks, expected=expected)
 
 
 class DownloaderSession:
