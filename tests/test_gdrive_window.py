@@ -8,13 +8,19 @@ Covers:
      error, never "unset";
   3. `gdrive folder` (show, set, --clear, --json) and `gdrive upload` using the saved folder, an explicit
      --remote-folder winning;
-  4. the Settings dialog shows the saved folder, saves it on OK, refuses a bad one without closing, empty forgets it.
+  4. the Settings dialog shows the saved folder, saves it on OK, refuses a bad one without closing, empty forgets it;
+  5. services.gdrive_upload_preview / gdrive_upload: the command's lines before its question, nothing queued by the
+     preview, the saved default folder named (not the built-in one), a control character in a path refused (never
+     stripped into another file's name), not signed in refused, the request the downloader gets matches the command's;
+  6. the window: UploadDialog's choices (convert-only options greyed and dropped), and the Downloads page's
+     Upload to Drive flow: check -> ask -> queue on Yes only; No queues nothing; a refusal is reported, not hidden.
 
 SAFE ON YOUR OWN MACHINE: throw-away HOME, Qt offscreen, no network.
 Run: python3 tests/test_gdrive_window.py   (prints PASS/FAIL; exit = number of failures)
 """
 import contextlib
 import importlib
+import inspect
 import io
 import json
 import os
@@ -149,6 +155,144 @@ dialog = settings_module.SettingsDialog(settings_module.WindowSettings())
 dialog.drive_folder.setText("")
 dialog._ok()
 check("4d empty forgets it", gdrive_auth.default_folder() is None)
+
+# ---- 5. services: the window's upload calls, compared with the command's
+import time  # noqa: E402
+
+sent: list[dict] = []
+commands_gdrive._dl_request = lambda request, start=False: (sent.append(request) or
+                                                            {"ok": True, "job": 41, "files": len(request["paths"])})
+services = importlib.import_module("ytmusic_cli.services")
+gdrive_auth.set_default_folder("Saved")
+lines = services.gdrive_upload_preview([str(song)], outdir=str(lib))
+check("5a the preview names the saved default folder", any("'Saved'" in x for x in lines), str(lines))
+check("5b the preview queues nothing", sent == [])
+lines = services.gdrive_upload([str(song)], outdir=str(lib), replace_remote=True)
+check("5c upload queues once and says the job", len(sent) == 1 and lines[-1].startswith("Queued as job 41"), str(lines))
+check("5d ... and its summary names the folder actually used (the saved default)",
+      any("'Saved'" in x for x in lines) and not any(f"'{constants.GDRIVE_DEFAULT_FOLDER}'" in x for x in lines), str(lines))
+check("5e ... and says the earlier Drive copy goes to Drive's trash", any("Drive's trash" in x for x in lines))
+ns = parser.parse_args(["gdrive", "upload", str(song), "--replace-remote"])
+commands_gdrive._prepare_upload(ns, lib)
+sent.clear()
+commands_gdrive._send_upload(ns, lib)
+from_command = sent[-1]
+sent.clear()
+services.gdrive_upload([str(song)], outdir=str(lib), replace_remote=True)
+check("5f the window sends the downloader exactly the request the command sends", sent[-1] == from_command,
+      f"{sent[-1]} != {from_command}")
+# "a<newline>b.mp3" with the newline taken out is "ab.mp3", a real, uploadable file: stripping would send IT.
+other = lib / "ab.mp3"
+shutil.copyfile(song, other)
+other.chmod(0o600)
+odd = lib / "a\nb.mp3"
+sent.clear()
+error = raises(services.gdrive_upload, [str(odd)], outdir=str(lib))
+check("5g a path with a control character is refused, never stripped into another file's name",
+      error is not None and "Nothing can be uploaded" in str(error) and sent == [], f"{error} / sent {sent}")
+other.unlink()
+error = raises(services.gdrive_upload_preview, [str(lib / "nope.mp3")], outdir=str(lib))
+check("5h a missing file is refused with a reason", error is not None and "nope.mp3" in str(error), str(error))
+signed_in = gdrive_auth.status
+gdrive_auth.status = lambda: gdrive_auth.SignInInfo(False, None, None, None, False)
+error = raises(services.gdrive_upload_preview, [str(song)], outdir=str(lib))
+check("5i not signed in: refused before any file is read, and says how to sign in",
+      error is not None and "gdrive login" in str(error), str(error))
+gdrive_auth.status = signed_in
+
+# ---- 6. the window: UploadDialog and the Downloads page's Upload to Drive
+upload_dialog = importlib.import_module("ytmusic_gui.upload_dialog")
+downloads_panel = importlib.import_module("ytmusic_gui.downloads_panel")
+workers = importlib.import_module("ytmusic_gui.workers")
+dlg = upload_dialog.UploadDialog(lib)
+check("6a Check files is off with nothing chosen", not dlg.check_button.isEnabled())
+check("6b adding a file twice lists it once", dlg.add_paths([str(song), str(song)]) == 1 and dlg.paths.count() == 1)
+check("6c Check files is on now", dlg.check_button.isEnabled())
+check("6d without a conversion, quality and --replace are off", not dlg.quality.isEnabled() and not dlg.replace_local.isEnabled())
+dlg.convert_to.setCurrentIndex(dlg.convert_to.findData("mp3"))
+check("6e with a conversion they are on, and quality offers mp3 bitrates",
+      dlg.quality.isEnabled() and dlg.replace_local.isEnabled() and dlg.quality.findData("320k") > 0)
+dlg.replace_local.setChecked(True)
+dlg.quality.setCurrentIndex(dlg.quality.findData("320k"))
+dlg.folder.setText("  Mixes  ")
+dlg.replace_remote.setChecked(True)
+picked = dlg.choices()
+check("6f the choices are the command's options", picked.paths == [str(song)] and picked.convert_to == "mp3"
+      and picked.quality == "320k" and picked.replace_local and picked.replace_remote and picked.folder == "Mixes"
+      and not picked.recursive and not picked.allow_outside, str(picked))
+dlg.convert_to.setCurrentIndex(0)
+picked = dlg.choices()
+check("6g turning the conversion off drops quality and --replace (never sent without a conversion)",
+      picked.convert_to is None and picked.quality is None and not picked.replace_local, str(picked))
+check("6h the choices are exactly services.gdrive_upload's keyword arguments (no option lost between them)",
+      set(picked.as_kwargs()) | {"outdir"} == set(inspect.signature(services.gdrive_upload).parameters), str(picked.as_kwargs()))
+dlg.paths.setCurrentRow(0)
+dlg.remove_selected()
+check("6i Remove takes it off the list and turns Check files off", dlg.paths.count() == 0 and not dlg.check_button.isEnabled())
+
+
+def wait_until(condition, timeout=20.0):
+    """Let Qt deliver the work runner's results until `condition()` holds."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        app.processEvents()
+        if condition():
+            return True
+        time.sleep(0.01)
+    return bool(condition())
+
+
+class FakeDialog:
+    """Stands in for UploadDialog: accepted (or not) at once, with fixed choices."""
+    accept = True
+
+    def __init__(self, root, parent=None):
+        self.root = root
+
+    def exec(self):
+        return downloads_panel.QDialog.DialogCode.Accepted if FakeDialog.accept else downloads_panel.QDialog.DialogCode.Rejected
+
+    def choices(self):
+        return upload_dialog.UploadChoices(paths=[str(song)], replace_remote=True)
+
+
+messages: list[tuple[str, bool]] = []
+answers: list[bool] = []
+asked: list[str] = []
+downloads_panel.UploadDialog = FakeDialog
+downloads_panel.ask_yes_no = lambda parent, title, text: asked.append(text) or answers.pop(0)
+work, poll = workers.JobRunner("t-gwin-work"), workers.JobRunner("t-gwin-poll")
+panel = downloads_panel.DownloadsPanel(work, poll, lambda m, e: messages.append((m, e)), lambda: None)
+panel.refresh = lambda: None                          # no background downloader in this test
+check("6j Upload to Drive is off until the library is known", not panel.upload_button.isEnabled())
+panel.set_ready(None, lib)
+check("6k ... and on once it is, even before YouTube Music is ready", panel.upload_button.isEnabled())
+sent.clear()
+answers.append(False)
+panel.upload_to_drive()
+check("6l the check runs and its lines are asked about", wait_until(lambda: asked != []) and "Upload these files" in asked[-1]
+      and "'Saved'" in asked[-1], str(asked))
+check("6m No queues nothing and says so", wait_until(lambda: any("Cancelled" in m for m, _e in messages)) and sent == [],
+      str(messages))
+answers.append(True)
+panel.upload_to_drive()
+check("6n Yes queues it once and says the job", wait_until(lambda: any("Queued as job 41" in m for m, _e in messages))
+      and len(sent) == 1 and sent[0]["replace_remote"] is True and sent[0]["library_root"] == str(lib), str(messages))
+asked.clear()
+FakeDialog.accept = False
+panel.upload_to_drive()
+wait_until(lambda: False, 0.3)
+check("6o Cancel in the dialog checks and asks nothing", asked == [] and len(sent) == 1)
+FakeDialog.accept = True
+gdrive_auth.status = lambda: gdrive_auth.SignInInfo(False, None, None, None, False)
+messages.clear()
+panel.upload_to_drive()
+check("6p not signed in: reported as a problem, nothing asked or queued",
+      wait_until(lambda: any(e and "gdrive login" in m for m, e in messages)) and asked == [] and len(sent) == 1,
+      str(messages))
+gdrive_auth.status = signed_in
+panel.set_ready(None, None)
+check("6q after an update (no library) the button is off again", not panel.upload_button.isEnabled())
 
 print()
 print("all passed" if not fails else f"{len(fails)} FAILED: " + "; ".join(fails))

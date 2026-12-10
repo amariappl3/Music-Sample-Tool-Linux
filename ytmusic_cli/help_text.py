@@ -57,11 +57,11 @@ THE WINDOW
                             picked for the next download; "Make default");
                             watch the
                             background downloader; answer its questions (the
-                            sidebar counts them)
+                            sidebar counts them); Upload to Drive (`gdrive upload`)
       Logins                `cookies status`; the default login; sign in with a
                             browser; log out; `cookies keep`; browsers owned by
                             you; the auth file; cookie profiles (import, folder,
-                            remove)
+                            remove); Google Drive sign-in (`gdrive login|logout`)
       Browse                song, album, artist, playlist, podcast, related and charts
                             as rows you can play, queue, download or open;
                             lyrics; suggestions (double-click one to search)
@@ -89,7 +89,7 @@ THE WINDOW
     queue lists; Esc drops the jobs still waiting their turn.
     Every option of play, queue and download is under "More options" on
     its page. Terminal only: --json, --quiet, --no-keep-alive, download
-    --wait and --parallel, queue list --watch.
+    --wait and --parallel, gdrive upload --yes and --wait, queue list --watch.
     The window refuses to run as root, and only one window opens at a
     time. The commands below keep working as before; the window and the
     commands share the same queue, player, downloader and logins.
@@ -1249,6 +1249,11 @@ UPLOADING
     It shows what will be sent and asks first. The background downloader then uploads ONE file at a time;
     while it does, download thread 2 waits (thread 1 keeps downloading). Follow it with `download --status`;
     the result and any reason a file was not uploaded are in the job report and `download --log JOB`.
+
+IN THE WINDOW
+    Downloads page > Upload to Drive ...: add files or a folder, pick the same options as above (each is
+    named after its flag), then Check files. The window runs the same checks, shows the same lines and
+    asks the same question; the job then appears on the Downloads page. Terminal only: --yes, --wait.
 
 WHAT IS NEVER UPLOADED (checked before a single byte is sent, and again just before each file)
     * anything that is not audio: .m4a .mp3 .opus .flac .wav only, and the bytes must really be that audio

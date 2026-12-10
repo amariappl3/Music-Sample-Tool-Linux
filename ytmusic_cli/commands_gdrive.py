@@ -126,7 +126,7 @@ def _mebibytes(size: int) -> str:
 def _upload_summary(found: Collected, folder: Optional[str], extra: Optional[list[str]] = None) -> list[str]:
     """What is about to be sent: counts, size, destination, and every refusal with its reason.
 
-    Called by: _gdrive_upload(), services.gdrive_upload().
+    Called by: _gdrive_upload(), services.gdrive_upload(), services.gdrive_upload_preview().
     """
     lines = [f"{len(found.files)} file(s), {_mebibytes(found.total_bytes)}, to the Drive folder "
              f"'{_safe_terminal_text(folder or GDRIVE_DEFAULT_FOLDER)}' (created if it is missing)."]
@@ -139,7 +139,7 @@ def _upload_summary(found: Collected, folder: Optional[str], extra: Optional[lis
 def _mode_lines(args: argparse.Namespace) -> list[str]:
     """Plain sentences for the options that change what happens to your files, shown before you say yes.
 
-    Called by: _gdrive_upload(), services.gdrive_upload().
+    Called by: _gdrive_upload(), services.gdrive_upload(), services.gdrive_upload_preview().
     """
     lines = []
     if getattr(args, "convert_to", None):
@@ -156,7 +156,7 @@ def _mode_lines(args: argparse.Namespace) -> list[str]:
 def _prepare_upload(args: argparse.Namespace, root: Path) -> Collected:
     """Check the sign-in and every file named; the files that may go. Raises when nothing may, or a cap is hit.
 
-    Called by: _gdrive_upload(), services.gdrive_upload().
+    Called by: _gdrive_upload(), services.gdrive_upload(), services.gdrive_upload_preview().
     """
     info = gdrive_auth.status()
     if not info.signed_in or info.expired:

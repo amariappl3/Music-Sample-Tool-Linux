@@ -258,6 +258,32 @@ allowed endings for files that will be converted; all other guards stay.
   so the "Upload thread 4" line and upload jobs appear in both without separate GUI code.
 * Tests: `tests/test_gdrive_window.py`.
 
+## Uploading from the window (`ytmusic_gui/upload_dialog.py`, the Downloads page)
+
+What to teach: how one feature gets a window without a second implementation, and why the window asks in
+two steps.
+
+* **The dialog only collects.** `UploadDialog` is a list of paths and a form; every control is labelled with
+  the flag it stands for. `choices()` returns an `UploadChoices` dataclass whose fields are exactly the keyword
+  arguments of `services.gdrive_upload`; `as_kwargs()` uses `dataclasses.asdict`. Exercise: add a field and
+  watch test 6h fail until `services.gdrive_upload` takes it too.
+* **Options that depend on each other.** `_fill_qualities()` greys Quality and "--replace" unless a conversion
+  is picked, and `choices()` drops them without one, so a combination the command refuses
+  ("--keep, --replace and --quality only make sense with --convert-to") can never be sent.
+* **Check, ask, then queue.** `DownloadsPanel.upload_to_drive()` runs `services.gdrive_upload_preview()` (the
+  command's own `_prepare_upload` + `_upload_summary`, no sending) on the work runner, shows its lines in a
+  yes/no box, and only on Yes runs `services.gdrive_upload()`. Why the checks run again on Yes: files and the
+  sign-in can change while the box is open; the downloader then checks a third time itself. Why on the work
+  runner: the checks read the keyring and every file, and the window's thread must never wait on a disk.
+* **Never "clean" a path.** `services._upload_args` passes paths exactly as given. Removing a control character
+  from `a<newline>b.mp3` gives `ab.mp3`, a different file that may exist; the guards refuse the original with a
+  reason instead. Test 5g proves it with a real `ab.mp3` present.
+* **Keeping window and command in step.** `tests/test_15_4_0_sync.py` section 3 lists every `gdrive upload` flag
+  as either a dialog field or terminal-only (with its line on the Help page). A new flag in neither list fails
+  the self-check. This check exists because Drive upload first shipped with no window button at all.
+* Tests: `tests/test_gdrive_window.py` sections 5 and 6 (Qt offscreen, the real work runner, a fake downloader);
+  each was checked by breaking the code it guards and watching it fail.
+
 # Chapter: Keeping your own setup (`ytmusic_cli/overrides.py`, M5)
 
 * **Why two places:** `install.py` runs before the environment exists, so it cannot import the package. It

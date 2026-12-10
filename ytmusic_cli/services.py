@@ -749,21 +749,60 @@ def gdrive_set_default_folder(name: Optional[str]) -> None:
     gdrive_auth.set_default_folder(name)
 
 
+def _upload_args(paths: list[str], *, recursive: bool, folder: Optional[str], allow_outside: bool,
+                 convert_to: Optional[str], quality: Optional[str], replace_local: bool,
+                 replace_remote: bool) -> argparse.Namespace:
+    """The `gdrive upload` arguments the window's choices stand for (the same names the parser makes).
+
+    Paths and the folder name are passed on exactly as given, as the command line does: removing a control
+    character from a path could name a DIFFERENT file, so the guards (gdrive_files.py, gdrive_client.py)
+    refuse such a path or name with a reason instead. An empty folder means the saved default.
+    Called by: gdrive_upload_preview(), gdrive_upload().
+    """
+    return argparse.Namespace(paths=[str(p) for p in paths], recursive=recursive,
+                              remote_folder=folder or None,
+                              allow_outside_library=allow_outside, convert_to=convert_to, quality=quality,
+                              replace=replace_local, replace_remote=replace_remote)
+
+
+def gdrive_upload_preview(paths: list[str], *, recursive: bool = False, folder: Optional[str] = None,
+                          allow_outside: bool = False, outdir: Optional[str] = None, convert_to: Optional[str] = None,
+                          quality: Optional[str] = None, replace_local: bool = False,
+                          replace_remote: bool = False) -> list[str]:
+    """`gdrive upload` up to its question: check the sign-in and every file; return the lines to confirm.
+
+    Nothing is queued and nothing leaves the machine. The lines are the ones the command prints before
+    "Upload these files to your Google Drive? [y/N]": how many files, their size, the Drive folder (the saved
+    default when `folder` is empty), what happens to your files, and every refusal with its reason. Raises
+    YTMusicWrapperError when nothing may be uploaded (not signed in, no audio, a cap hit).
+    Called by: the window's Downloads page (DownloadsPanel.upload_to_drive()).
+    """
+    args = _upload_args(paths, recursive=recursive, folder=folder, allow_outside=allow_outside,
+                        convert_to=convert_to, quality=quality, replace_local=replace_local,
+                        replace_remote=replace_remote)
+    found = _prepare_upload(args, library_root_from_arg(outdir))
+    return _upload_summary(found, args.remote_folder, _mode_lines(args))
+
+
 def gdrive_upload(paths: list[str], *, recursive: bool = False, folder: Optional[str] = None,
                   allow_outside: bool = False, outdir: Optional[str] = None, convert_to: Optional[str] = None,
                   quality: Optional[str] = None, replace_local: bool = False, replace_remote: bool = False) -> list[str]:
     """`gdrive upload --yes`: check every file, queue the job with the background downloader; return what to say.
 
-    Ask the user first (the lines the window shows come from the same checks); this does not ask again.
-    Called by: the window's Downloads page (a later milestone).
+    Ask the user first, with the lines gdrive_upload_preview() returns; this does not ask again. The checks
+    run again here (the files or the sign-in may have changed since), and the downloader runs them a third
+    time itself, so what was confirmed is never trusted on its own.
+    Called by: the window's Downloads page (DownloadsPanel.upload_to_drive()).
     """
-    args = argparse.Namespace(paths=paths, recursive=recursive, remote_folder=folder,
-                              allow_outside_library=allow_outside, convert_to=convert_to, quality=quality,
-                              replace=replace_local, replace_remote=replace_remote)
+    args = _upload_args(paths, recursive=recursive, folder=folder, allow_outside=allow_outside,
+                        convert_to=convert_to, quality=quality, replace_local=replace_local,
+                        replace_remote=replace_remote)
     root = library_root_from_arg(outdir)
     found = _prepare_upload(args, root)
     reply = _send_upload(args, root)
-    return [*_upload_summary(found, folder, _mode_lines(args)), f"Queued as job {reply['job']}: {reply['files']} file(s)."]
+    # args.remote_folder, not `folder`: _prepare_upload() filled in the saved default when none was given.
+    return [*_upload_summary(found, args.remote_folder, _mode_lines(args)),
+            f"Queued as job {reply['job']}: {reply['files']} file(s)."]
 
 
 def gdrive_logout() -> str:
