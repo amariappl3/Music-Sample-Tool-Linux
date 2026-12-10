@@ -185,20 +185,28 @@ def _reachable_live_socket() -> Optional[Path]:
 def _orphan_mpv_candidate(entry: Path, tag_prefix: bytes) -> Optional[tuple[int, bytes]]:
     """(pid, command line) of a process that may be one of our stray mpv players, else None.
 
-    Checks, in order: a process folder of yours that can be read; carries our
-    environment tag; a "fg-<pid>" tag only while that owner is gone; not this
-    program; and the program itself is named exactly mpv (the second word
-    covers mpv started through a wrapper script, "/bin/sh /usr/local/bin/mpv ...").
-    Age and socket checks are the caller's.
+    Checks, in order: a process folder of yours that can be read; not this
+    program; the program itself is named exactly mpv (the second word covers
+    mpv started through a wrapper script, "/bin/sh /usr/local/bin/mpv ...");
+    carries our environment tag; and a "fg-<pid>" tag only while that owner is
+    gone. Every check must pass, so the order only sets the cost: the command
+    line is short and rules out almost every process, so the environment (often
+    several KB) is read only for an mpv. Age and socket checks are the caller's.
     Called by: _reap_orphan_mpv().
     """
     if not entry.name.isdigit():
         return None
+    pid = int(entry.name)
+    if pid == os.getpid():
+        return None
     try:
         if entry.stat().st_uid != os.getuid():
             return None
-        env_bytes = (entry / "environ").read_bytes()
         cmdline = (entry / "cmdline").read_bytes()
+        head = cmdline.split(b"\x00")[:2]
+        if not any(os.path.basename(word) == b"mpv" for word in head):
+            return None
+        env_bytes = (entry / "environ").read_bytes()
     except (OSError, PermissionError):
         return None
     tag_value = next((v[len(tag_prefix):] for v in env_bytes.split(b"\x00")
@@ -213,12 +221,6 @@ def _orphan_mpv_candidate(entry: Path, tag_prefix: bytes) -> Optional[tuple[int,
             return None
         if Path(f"/proc/{int(owner)}").exists():
             return None
-    pid = int(entry.name)
-    if pid == os.getpid():
-        return None
-    head = cmdline.split(b"\x00")[:2]
-    if not any(os.path.basename(word) == b"mpv" for word in head):
-        return None
     return pid, cmdline
 
 
@@ -251,7 +253,8 @@ def _reap_orphan_mpv() -> None:
     proc_root = Path("/proc")
     if not proc_root.is_dir():
         return
-    live_socket = _reachable_live_socket()
+    live_socket: Optional[Path] = None
+    asked = False                           # the live socket is asked about once, and only if an mpv needs it
     for entry in proc_root.iterdir():
         candidate = _orphan_mpv_candidate(entry, tag_prefix)
         if candidate is None:
@@ -264,6 +267,8 @@ def _reap_orphan_mpv() -> None:
         sock = _mpv_socket_argument(cmdline)
         if sock is None:
             continue
+        if not asked:
+            live_socket, asked = _reachable_live_socket(), True
         if live_socket is not None and sock == live_socket:
             continue
         if not _socket_folder_is_ours(sock):

@@ -346,3 +346,47 @@ two locks are kept from deadlocking.
 * Tests: `tests/test_gdrive_retry.py` (62 checks): one proves no call into the session is ever made with the
   queue's lock held (a race test alone rarely hits a deadlock), one answers twelve jobs from four threads at
   once, and one sends answers through the real socket. Each rule was broken on purpose to see its check fail.
+
+# Chapter addition: a timing bug you can only catch by repeating (`MpvSession.skip`, `playback.py`)
+
+What to teach: how to chase a bug that shows up one run in ten, and why "it passed 3 times" proves nothing.
+
+* **The symptom.** `tests/test_14_speed.py` J10 sometimes found mpv on track 2 but silent. It failed about
+  1 run in 8, so it looked random.
+* **Make it frequent, then make it disappear.** A loop of 40 runs measures a rate. Changing one thing at a
+  time showed: a skip ~1 s into a track never stalls; a skip within ~50 ms of the track starting stalls about
+  13 % of the time, and only while a client keeps asking mpv for its state; a stalled mpv starts playing about
+  0.1 s after the asking stops. Exercise: a bug that hits 13 % of runs has a 0.87^40 (about 0.4 %) chance of
+  hiding through 40 runs. How many runs would you need to be as sure about a 2 % bug?
+* **Check your harness, too.** Several early loops stopped on the PREVIOUS track's position and "proved"
+  nothing. Print what a loop waited for before trusting its result.
+* **The fix is a guard, not a sleep.** `_settle_current()` waits until the current track has played
+  `_SKIP_SETTLE_POS` (0.1 s), at most `_SKIP_SETTLE_MAX` (0.25 s). A skip of a track that is playing does not
+  wait; one while a stream is still loading waits up to 0.25 s, and a stream that never reports a position
+  cannot hang the skip. Right after a skip, mpv's `time-pos` can briefly still be the OLD track's (seen once in
+  40 double skips), so it counts only once `playlist-playing-pos` says this entry is the one playing.
+  `back()` gets the same guard.
+* Tests: `tests/test_14_play_queue.py` drives the real `skip()` and `back()` against a scripted mpv (no wait
+  when playing, waits when just started, gives up after 0.25 s, ignores an old track's position, the last
+  track still says no). Removing each part of the guard fails its check.
+
+# Chapter addition: where start-up time goes (`ytmusic` launcher, `cli.py`, `storage.py`, `mpv_cleanup.py`)
+
+What to teach: measure before changing, and know when you have reached the floor.
+
+* **Measure the parts.** `python -c pass` takes ~10 ms; `python 15.4.0_Linux.py --version` ~70 ms;
+  `./ytmusic --version` was ~155 ms. So the shell launcher cost more than the whole program. `strace -f -e
+  trace=execve` counted 50 helper programs (find, ls, awk ...) per command, each ~1.5 ms.
+* **Same checks, fewer programs.** `find A B C -maxdepth 0 ... -print` checks many paths in one program and
+  prints the ones that fail; the reason is worked out only for a path that fails. The old and new launcher
+  were run side by side on 32 set-ups (world-writable folders, shared groups, 20 links, a missing Python ...)
+  and printed the same thing every time.
+* **Python's own share.** `python -X importtime` and `cProfile` showed (cProfile itself slows code down, so
+  these are upper bounds): building the argparse parser (~25 ms, every command), importing the package
+  (~35 ms), reading the queue (~30 ms, up to 3 times in `queue list`). Exercise: why does `PersistentQueue`
+  re-read its file in every public method, and why would caching it be risky?
+* **What was left, and why.** Three costs remain that are not security checks: building every sub-command's
+  parser when only one is used, the start-up queue check (`reconcile_on_startup`) on commands that never use
+  the queue, and the queue's repeated re-reads. Each can be cut, but each changes behaviour that tests and
+  help text rely on (error hints, a queue repaired at start, two commands editing the queue at once), so they
+  are listed as follow-ups rather than slipped in with a timing fix.

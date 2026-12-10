@@ -214,6 +214,17 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            of background.py, as did the checks of an "upload" request (gdrive_queue.check_upload_request)
            and the saved-answer key (answers._question_signature); background.py is under the 1,300-line
            guideline again, and later.py imports the track check without a cycle.
+    - FIX  Skipping a track in its first ~50 ms (e.g. a skip sent right after `play`) could leave mpv on
+           the next track without playing it while something kept asking mpv for its state (about 1 skip
+           in 8 in tests/test_14_speed.py; mpv 0.42.0). skip() and back() now let the current track play
+           0.1 s first, waiting at most 0.25 s: a skip of a track that is playing does not wait, one in a
+           track's first 0.1 s or while a stream is still loading waits up to 0.25 s. The window's Next and
+           Previous run on the player thread, so the window never freezes for it.
+    - CHG  Faster commands. The ./ytmusic launcher checks its paths together, starting about 18 helper
+           programs instead of 50 (the same checks, exit codes and messages, compared over 32 set-ups;
+           with two problems at once it may name a different one first): about 50 ms less per command. The queue's library folder is resolved once per read instead of once
+           per entry, the stray-mpv clean-up reads a process's environment only when it is an mpv, and
+           later.py is loaded only for --hours. `--version` 155 -> 98 ms, `queue list` 222 -> 154 ms.
     - TEST Offline Drive suites against an in-memory FakeDrive (test_gdrive_auth/files/upload/replace/
            window/retry) and test_overrides, all run by the self-check. test_15_4_0_sync fails when a
            `gdrive upload` flag is neither in the window's dialog nor declared terminal-only. The Mac copy

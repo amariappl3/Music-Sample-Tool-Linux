@@ -635,6 +635,13 @@ _PLAYBACK_VERIFY_SECONDS = 25.0
 _PLAYBACK_RETRY_DELAY = 5.0
 _PLAYBACK_RETRY_MAX = 3
 _MPV_REPLY_TIMEOUT = 5.0
+# skip() waits until the current track has played this long (at most _SKIP_SETTLE_MAX seconds) before sending
+# playlist-next. A playlist-next within about 50 ms of a track starting, while a client keeps asking mpv for its
+# state, can leave the next file half-opened until the asking stops (mpv 0.42.0, found 2026-12-10 by
+# tests/test_14_speed.py; ~13 % of such skips). From 50 ms on, 0 in 160 runs. A skip of a track that is playing
+# does not wait; a skip during the first 0.1 s of a track, or while a stream is still loading, waits up to 0.25 s.
+_SKIP_SETTLE_POS = 0.1
+_SKIP_SETTLE_MAX = 0.25
 # How long open_persistent waits for a new mpv's socket to appear. Named here because the cleanup's age floor is
 # worked out from it (next line): the two must never drift apart.
 _MPV_SOCKET_WAIT = 20.0

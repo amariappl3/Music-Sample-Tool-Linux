@@ -13,7 +13,7 @@ import re
 import signal
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any, NoReturn, Optional
 
 from .constants import (
     __version__, _ALBUM_FILL_MODES, _BROWSERS, _DEFAULT_LIBRARY, _DL_NUMBER_MAX, _MAX_INDEX, _MAX_LIMIT,
@@ -27,7 +27,6 @@ from .hardening import (
 from .tool_commands import _ytdlp_isolated
 from .help_text import _print_help, HELP_TOPICS
 from .secret_files import sanitize_and_validate_auth_path
-from .later import later_hours_problem
 from .storage import library_root_from_arg, PersistentQueue
 from .keyring_logins import _sweep_dead_owners
 from .mpv_cleanup import _reap_orphan_mpv
@@ -105,6 +104,7 @@ def _hours_arg(value: str) -> float:
         number = float(_strip_control(value).strip())
     except ValueError:
         raise argparse.ArgumentTypeError(f"invalid number of hours: {value!r}") from None
+    from .later import later_hours_problem     # only when --hours is given: later.py costs ~10 ms to load
     problem = later_hours_problem(number)
     if problem:
         raise argparse.ArgumentTypeError(problem)
@@ -264,7 +264,7 @@ _QUEUE_MISPLACED = {
 
 class _FriendlyParser(argparse.ArgumentParser):
     """An argparse parser with more helpful error messages."""
-    def error(self, message: str):
+    def error(self, message: str) -> NoReturn:
         """Print the error plus a hint, e.g. "queue skip" -> "run: skip".
 
         Called by: argparse, when the command line cannot be understood.
