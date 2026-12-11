@@ -264,9 +264,12 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            `gdrive upload` flag is neither in the window's dialog nor declared terminal-only. The Mac copy
            stays at 15.1.3 until the Drive work is ported (staging milestone M8).
 
-## CHANGES IN 15.1.3 (over 15.1.2) — TODO: one line saying what this release is
+## CHANGES IN 15.1.3 (over 15.1.2) — a version bump only: no code change
 
-- TODO  List the changes here (NEW / CHG / SEC / FIX / HELP, as in the sections below), then delete this line.
+    - CHG  The version number went from 15.1.2 to 15.1.3 and nothing else changed: the launcher
+           (15.1.3_Linux.py), tests/stress_15_1_3.py and tests/test_15_1_3*.py were renamed, and the version
+           text in the docs, install.py, pyproject.toml, requirements.in and the check tools was updated.
+           The only edits in ytmusic_cli/ are the version strings and the test names quoted in comments.
 
 ## CHANGES IN 15.1.2 (over 15.1.1) — the signed release of 15.1.1's fixes; same version as the Mac copy
 
