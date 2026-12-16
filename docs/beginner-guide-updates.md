@@ -53,7 +53,8 @@ after a merge the running program still has the old version in memory.
 
 Read `_gates()` and `_repo_problem()`. Not root; the package folder,
 every folder above it and everything in it (`.git` and its hooks
-included, `.venv` excepted) safe from other accounts, by
+included; inside a top-level `.venv` or `venv` only the folder
+itself is checked, as every venv holds links) safe from other accounts, by
 `constants._library_problem`'s rule; a signers file; on main; no
 change to a tracked file. Why untracked files are allowed: a
 fast-forward never overwrites one (git refuses instead), and Finder
