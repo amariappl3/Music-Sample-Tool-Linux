@@ -165,6 +165,13 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            1366 x 768 and an 800 x 600 screen (skipped without PySide6). test_14_fixes, test_14_state_safety and test_14_install expect
            the new flags and wording.
 
+## CHANGES IN 15.4.3 (over 15.4.2) — a test fix brought over from the Mac copy, no change to the program
+
+- TEST  test_14_install.py 7n5 is a SKIP, not a failure, when this machine's own Python has folders
+        others can change (seen with the python.org Mac installer; a /usr/local Python writable by
+        group "staff" would do the same): the launcher is right to refuse there.
+        (The Mac 15.4.3 also moved its live Keychain checks to the real home folder; that is Mac only.)
+
 ## CHANGES IN 15.4.2 (over 15.4.1) — installing from your own lock file, a guide to your own settings, a test race
 
     - FIX  Installing from your own lock (requirements.local.lock) failed when a library spells its version
