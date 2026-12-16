@@ -505,7 +505,8 @@ SAFETY
     An update is refused, with one sentence saying why, when:
       - it runs as root
       - the package folder, a folder above it, or anything inside it
-        (.git and its hooks included, .venv excepted) is a link, belongs
+        (.git and its hooks included; inside a top-level .venv or venv
+        folder only the folder itself is checked) is a link, belongs
         to another account, or can be changed by another account
       - update-signers is missing
       - you are not on main, or a tracked file has uncommitted changes
@@ -1565,7 +1566,7 @@ def _help_text(topic: Optional[str] = None) -> str:
     """The text of one help topic (default: overview), ready to show.
 
     "{version}" becomes the program version, "{prog}" in the text becomes the command name (constants.PROG): the
-    file name run with python, for example "python 15.4.3_Linux.py".
+    file name run with python, for example "python 15.4.4_Linux.py".
     and "{prog_file}" just the file name. The overview ends with the list
     of topics. Called by: _print_help(), services.help_text() (the window).
     """
