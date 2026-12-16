@@ -1,4 +1,5 @@
-"""tests/test_speed_floor.py: the 15.4.5_Linux speed changes still work, and how close each step is to its floor.
+"""tests/test_speed_floor.py: the playback and sign-in speed changes (Linux 15.4.5, Mac 15.4.6) still work,
+and how close each step is to its floor.
 
 Offline: nothing here reaches YouTube. A stand-in yt-dlp (a few lines of Python, put where the launcher
 runs yt-dlp) plays a failing stream. Checks, each "PASS", "WARN" (slower than its target: worth a look,
@@ -87,17 +88,11 @@ except Err as exc:
 
 
 def mpv_processes(folder: Path) -> list[str]:
-    """Process ids of mpv programs started for `folder` (their command line names its socket)."""
-    found = []
-    for entry in Path("/proc").iterdir():
-        if entry.name.isdigit():
-            try:
-                cmd = (entry / "cmdline").read_bytes().decode("utf-8", "replace")
-            except OSError:
-                continue
-            if "--input-ipc-server=" + str(folder) in cmd:
-                found.append(entry.name)
-    return found
+    """Process ids of mpv programs started for `folder` (their command line names its socket). Linux and Mac."""
+    listing = subprocess.run(["ps", "-axww", "-o", "pid=,command="], capture_output=True, text=True,
+                             check=False).stdout
+    wanted = "--input-ipc-server=" + str(folder)
+    return [line.split(None, 1)[0] for line in listing.splitlines() if wanted in line and "mpv" in line]
 
 
 # ---------------------------------------------------------------- 1. starting mpv
@@ -190,7 +185,7 @@ if playback is not None:
             state = session.append_and_verify(FAKE_URL, attempt_timeout=25.0, delay=0.2, max_tries=2)
             took = time.perf_counter() - start
             result(state == "failed", "`play`: the failed track is reported as failed", state)
-            # Two attempts of 0.4 s each and one 0.2 s pause; before 15.4.5 each attempt waited 25 s.
+            # Two attempts of 0.4 s each and one 0.2 s pause; before these changes each attempt waited 25 s.
             result(took < 6.0, f"`play`: reported after {took:.1f} s (2 attempts), not 50 s", f"{took:.1f} s")
             start = time.perf_counter()
             session.replace_playlist([FAKE_URL])

@@ -421,7 +421,7 @@ class MpvSession:
                 sock_path.unlink()
 
         try:
-            # 15.4.5_Linux: mpv starts while the yt-dlp launcher is tested (it only runs yt-dlp once it is
+            # Linux 15.4.5, Mac 15.4.6: mpv starts while the yt-dlp launcher is tested (it only runs yt-dlp once it is
             # given a link, which happens after this returns). Should the test fail, that mpv is stopped and
             # one with the system yt-dlp program started instead, as before.
             ytdl_bin = _ytdlp_for_mpv(sock_dir, while_testing=start)
@@ -849,7 +849,7 @@ class MpvSession:
 
         An idle mpv (--idle=yes) has played past the end of its playlist: every entry it was given has
         ended, a failed one included, and nothing starts again until the tool sends a command. Waiting
-        out the rest of _PLAYBACK_VERIFY_SECONDS could not change the answer (15.4.5_Linux; before, a
+        out the rest of _PLAYBACK_VERIFY_SECONDS could not change the answer (Linux 15.4.5, Mac 15.4.6; before, a
         track that failed at once still took 25 s per attempt to be reported).
         Called by: wait_until_playing().
         """
@@ -935,7 +935,7 @@ class MpvSession:
                 if self._entry_state(index) == state:
                     return state
                 continue
-            # 15.4.5_Linux: once mpv has been on this entry and has left it without it playing, the entry has
+            # Linux 15.4.5, Mac 15.4.6: once mpv has been on this entry and has left it without it playing, the entry has
             # ended (a failed load moves mpv on, or to idle after the last entry) and nothing brings mpv back
             # to it but the retry below; before, the rest of the 25 s was waited out first.
             if self._get_or_none("playlist-pos") == index:

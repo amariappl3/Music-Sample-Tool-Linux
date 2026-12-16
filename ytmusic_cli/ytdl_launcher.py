@@ -261,7 +261,7 @@ def resolve(opts: list[str], url: str) -> tuple[int, str, float]:
                 latest = max(times)
                 # yt-dlp sets available_at to the whole second of its lookup when YouTube asks for no wait, and
                 # its own downloader then waits available_at - int(time.time()) seconds: none once that second
-                # has begun. The same rule here (15.4.5_Linux); before, half a second was added even then.
+                # has begun. The same rule here (Linux 15.4.5, Mac 15.4.6); before, half a second was added even then.
                 ready = now if latest <= int(now) else min(latest + 0.5, now + MAX_WAIT)
         except (ValueError, AttributeError, TypeError) as exc:
             trace("could not read when the stream is ready (%s); using the fixed wait" % type(exc).__name__)

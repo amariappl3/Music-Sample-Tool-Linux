@@ -462,7 +462,7 @@ def _run_signin_browser(browser: tuple[str, str, str, bool]) -> bytes:
 
 
 def _preload_cookie_reader() -> None:
-    """Load yt-dlp's cookie reader in the background while you sign in (15.4.5_Linux).
+    """Load yt-dlp's cookie reader in the background while you sign in (Linux 15.4.5, Mac 15.4.6).
 
     Loading it takes about a fifth of a second (most of yt-dlp comes with it), which was spent after you
     closed the window; the window is open far longer. Only the import moves: _extract_signin_cookies()

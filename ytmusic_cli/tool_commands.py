@@ -237,7 +237,7 @@ def _ytdl_launcher_source(private_dir: Path, wait: Optional[float], boot: str, e
 # (_NO_PLUGIN_DIRS_SINCE), long before _MIN_YTDLP_VERSION. The launcher is written with both, and the version its
 # test run prints says whether that yt-dlp knows them; only an older one makes this process ask yt-dlp's option
 # parser (_ytdlp_module_isolation_flags, a slow import). The test run alone cannot tell: yt-dlp answers --version
-# before it checks the other options. 15.4.5_Linux.
+# before it checks the other options. Linux 15.4.5, Mac 15.4.6.
 _ISOLATION_FLAGS = ("--ignore-config", "--no-plugin-dirs")
 _NO_PLUGIN_DIRS_SINCE = "2025.03.21"
 
@@ -254,7 +254,7 @@ def _ytdlp_for_mpv(private_dir: Path, while_testing: Optional[Callable[[str], No
     launcher does not start.
 
     The launcher's test run (`yt-dlp --version` through it) takes about a quarter of a second, nearly all of
-    it Python loading yt-dlp. 15.4.5_Linux: it runs in the background while `while_testing(launcher path)`
+    it Python loading yt-dlp. Linux 15.4.5, Mac 15.4.6: it runs in the background while `while_testing(launcher path)`
     does other work (the caller starts mpv there, which does not run yt-dlp until it is given a link), and
     the launcher is first written with _ISOLATION_FLAGS instead of asking yt-dlp's option parser in this
     process. Only when the version the test prints is older than _NO_PLUGIN_DIRS_SINCE is the option parser
