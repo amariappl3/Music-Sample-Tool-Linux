@@ -165,6 +165,19 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            1366 x 768 and an 800 x 600 screen (skipped without PySide6). test_14_fixes, test_14_state_safety and test_14_install expect
            the new flags and wording.
 
+## CHANGES SINCE 15.4.3 (not yet released) — playback: yt-dlp chooses the YouTube client again
+
+- FIX   Streaming failed with "Requested format is not available" (three "did not start playing"
+        retries, then mpv's error). mpv's yt-dlp was always told to use the android client
+        (MPV_YTDL_OPTIONS default `player_client=android`). Current yt-dlp drops every android
+        format that has no PO token, and skips that client altogether when a login is used, so
+        nothing was left to play. The default is now `none`: yt-dlp picks its own clients, as it
+        already did for downloads. MPV_YTDL_OPTIONS still forces a client when set.
+- CHG   The playback failure hint says when MPV_YTDL_OPTIONS forces a client and how to undo it,
+        and that yt-dlp only uses deno as its JavaScript runtime on its own. `help playback` and the
+        MPV_YTDL_OPTIONS line in `help` describe the new default.
+- TEST  tests/test_15_4_3_review.py section 12 checks the default, the raw options mpv gets and the hint.
+
 ## CHANGES IN 15.4.3 (over 15.4.2) — a test fix brought over from the Mac copy, no change to the program
 
 - TEST  test_14_install.py 7n5 is a SKIP, not a failure, when this machine's own Python has folders
