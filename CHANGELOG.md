@@ -165,6 +165,12 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            1366 x 768 and an 800 x 600 screen (skipped without PySide6). test_14_fixes, test_14_state_safety and test_14_install expect
            the new flags and wording.
 
+## CHANGES IN 15.4.6 (over 15.4.5) — the same version on both copies (no change on Linux)
+
+- CHG   A version bump only, so both copies are 15.4.6: the Mac copy takes 15.4.5's playback and sign-in
+        speedups in its 15.4.6. tests/test_speed_floor.py is now shared and finds mpv with `ps` (the Mac
+        has no /proc), and the code comments name Linux 15.4.5 / Mac 15.4.6.
+
 ## CHANGES IN 15.4.5 (over 15.4.4) — faster first track, faster failure report, faster sign-in
 
 - CHG   A new mpv starts while the yt-dlp launcher is tested, instead of after. The test is now the
