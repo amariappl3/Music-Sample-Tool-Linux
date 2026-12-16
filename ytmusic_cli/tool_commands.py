@@ -11,6 +11,7 @@ Overview: Beginner Guide, chapter "ytmusic_cli/tool_commands.py".
 """
 
 
+import contextlib
 import functools
 import os
 import re
@@ -19,7 +20,7 @@ import stat
 import subprocess
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from .constants import (
     _AUDIO_EXTS, _DEFAULT_YTDL_OPTIONS, _MIN_YTDLP_VERSION, _others_can_write, _TRUSTED_MPV, _yt_dlp_installed,
@@ -183,7 +184,7 @@ def _ytdlp_module_isolation_flags() -> tuple[str, ...]:
     check itself fails, a warning says so (once per run, thanks to the cache):
     without that flag, yt-dlp may load plugins from your plugin folders.
 
-    Called by: _ytdlp_for_mpv().
+    Called by: _ytdlp_for_mpv(), only when the launcher's test run with _ISOLATION_FLAGS failed.
     """
     flags = ["--ignore-config"]
     try:
@@ -232,7 +233,13 @@ def _ytdl_launcher_source(private_dir: Path, wait: Optional[float], boot: str, e
     return text
 
 
-def _ytdlp_for_mpv(private_dir: Path) -> str:
+# The isolation options every yt-dlp this tool supports knows: --no-plugin-dirs came with yt-dlp 2025.03.21, long
+# before _MIN_YTDLP_VERSION. The launcher is written with both first; only if its test run fails is the slower
+# in-process check (_ytdlp_module_isolation_flags, an import of yt-dlp's option parser) asked. 15.4.5_Linux.
+_ISOLATION_FLAGS = ("--ignore-config", "--no-plugin-dirs")
+
+
+def _ytdlp_for_mpv(private_dir: Path, while_testing: Optional[Callable[[str], None]] = None) -> str:
     """Decide which yt-dlp mpv should run, and return its path.
 
     Preferred: write a small launcher script into mpv's private folder.
@@ -242,33 +249,74 @@ def _ytdlp_for_mpv(private_dir: Path) -> str:
     answers for the look-ahead helper.
     Fallback: the system yt-dlp program, when the module is missing or the
     launcher does not start.
+
+    The launcher's test run (`yt-dlp --version` through it) takes about a quarter of a second, nearly all of
+    it Python loading yt-dlp. 15.4.5_Linux: it runs in the background while `while_testing(launcher path)`
+    does other work (the caller starts mpv there, which does not run yt-dlp until it is given a link), and
+    the launcher is first written with _ISOLATION_FLAGS instead of asking yt-dlp's option parser in this
+    process. Only when that test fails is the option parser asked; if it then knows fewer options, the
+    launcher is written again with those and tested again, so a yt-dlp without --no-plugin-dirs is still
+    used through the launcher, as before. When the result is not the launcher, the caller must not keep
+    what `while_testing` started with it.
     Called by: MpvSession._open_persistent_now().
     """
     if _yt_dlp_installed():
         launcher = private_dir / "yt-dlp"
-        bootstrap = _ytdl_launcher_source(
-            private_dir, _stream_wait_seconds(), _YTDLP_BOOTSTRAP,
-            list(_ytdlp_module_isolation_flags()) if _ytdlp_isolated() else [])
-        # -I: no PYTHON* variables (mpv passes on the whole environment), no user site folder, nothing from
-        # the current folder. Not -S: with -c there is no entry file to check the start-up files and then load
-        # them, and yt-dlp lives in those folders. The files were checked when this program started.
-        script = (f'#!/bin/sh\nexec {shlex.quote(sys.executable)} '
-                  f'-I -c {shlex.quote(bootstrap)} "$@"\n')
-        try:
+
+        def start_test(extra: list[str]) -> "subprocess.Popen[str]":
+            bootstrap = _ytdl_launcher_source(private_dir, _stream_wait_seconds(), _YTDLP_BOOTSTRAP, extra)
+            # -I: no PYTHON* variables (mpv passes on the whole environment), no user site folder, nothing from
+            # the current folder. Not -S: with -c there is no entry file to check the start-up files and then
+            # load them, and yt-dlp lives in those folders. The files were checked when this program started.
+            script = (f'#!/bin/sh\nexec {shlex.quote(sys.executable)} '
+                      f'-I -c {shlex.quote(bootstrap)} "$@"\n')
+            with contextlib.suppress(FileNotFoundError):
+                launcher.unlink()                # only a second try finds one: our own, in our private folder
             fd = os.open(launcher, os.O_WRONLY | os.O_CREAT | os.O_EXCL
                          | getattr(os, "O_NOFOLLOW", 0), 0o700)
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 fh.write(script)
-            probe = subprocess.run([str(launcher), "--version"],
-                                   capture_output=True, text=True, timeout=30.0,
-                                   cwd=str(private_dir), env=_ytdlp_child_env())
-            if probe.returncode == 0 and probe.stdout.strip():
+            return subprocess.Popen([str(launcher), "--version"], stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                    cwd=str(private_dir), env=_ytdlp_child_env())
+
+        def test_passed(probe: "subprocess.Popen[str]") -> bool:
+            try:
+                out, _err = probe.communicate(timeout=30.0)
+            except subprocess.TimeoutExpired:
+                probe.kill()
+                probe.communicate()
+                _trace("_ytdlp_for_mpv", "launcher test gave no answer in 30 s; using the yt-dlp program instead")
+                return False
+            if probe.returncode == 0 and out.strip():
+                return True
+            _trace("_ytdlp_for_mpv", f"launcher test failed (exit {probe.returncode})")
+            return False
+
+        isolate = _ytdlp_isolated()
+        extra = list(_ISOLATION_FLAGS) if isolate else []
+        probe: Optional["subprocess.Popen[str]"] = None
+        try:
+            probe = start_test(extra)
+            if while_testing is not None:
+                while_testing(str(launcher))
+            ok = test_passed(probe)
+            if not ok and isolate:
+                known = list(_ytdlp_module_isolation_flags())
+                if known != extra:
+                    _trace("_ytdlp_for_mpv", "testing the launcher again with the options this yt-dlp knows")
+                    probe = start_test(known)
+                    ok = test_passed(probe)
+            if ok:
                 return str(launcher)
-            _trace("_ytdlp_for_mpv", f"launcher test failed (exit {probe.returncode}); "
-                   "using the yt-dlp program instead")
-        except (OSError, subprocess.TimeoutExpired) as exc:
+            _trace("_ytdlp_for_mpv", "using the yt-dlp program instead")
+        except OSError as exc:
             _trace("_ytdlp_for_mpv", f"launcher could not run ({exc!r}); "
                    "using the yt-dlp program instead")
+        finally:
+            if probe is not None and probe.poll() is None:      # `while_testing` failed: stop the test run
+                probe.kill()
+                probe.communicate()
     path = _resolve_ytdlp()
     _warn_if_ytdlp_old(path)
     return path
