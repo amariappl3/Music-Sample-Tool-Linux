@@ -53,6 +53,7 @@ LINUX_ONLY: dict[str, str] = {
     "site/index.md": "the project site's home page (GitHub Pages is published from this repository only)",
     "site/_config.yml": "the project site's Jekyll settings (published from this repository only)",
     ".github/workflows/pages.yml": "publishes the project site (home page, PRIVACY.md, TERMS.md); this repository only",
+    "tests/test_speed_floor.py": "checks the 15.4.5_Linux playback and sign-in speed changes (not on the Mac copy yet)",
 }
 MAC_ONLY: dict[str, str] = {
     "ytmusic_cli/macos.py": "the Mac-only checks and Keychain helpers",
@@ -82,13 +83,17 @@ PLATFORM_DIFFERENT: dict[str, str] = {
     "ytmusic_cli/storage.py": "to be recorded",
     "ytmusic_cli/playback.py": "to be recorded",
     "ytmusic_cli/tagging.py": "to be recorded",
+    "ytmusic_cli/tool_commands.py": ("15.4.5_Linux: the yt-dlp launcher is tested while mpv starts, and written with "
+                                     "--no-plugin-dirs without loading yt-dlp's option parser (not on the Mac copy yet)"),
+    "ytmusic_cli/ytdl_launcher.py": ("15.4.5_Linux: no half-second wait when YouTube asks for none "
+                                     "(not on the Mac copy yet)"),
     "ytmusic_cli/help_text.py": "to be recorded",
     "ytmusic_cli/__init__.py": "the Mac copy lists macos.py in its module table",
     "ytmusic_cli/downloader_client.py": "the Mac desktop notice goes through macos.desktop_notice",
     "requirements.in": "Mac-only libraries and their markers (psutil, keyring, pycryptodomex)",
     "updates/14.4.9-install-and-updates.md": "the release note names this platform; only the Linux note mentions the application menu entry",
-    "tests/stress_15_4_4.py": "Mac branches: keyring stand-in, Homebrew programs, desktop-session check",
-    "tests/test_15_4_4.py": "the Mac checks AES-GCM profiles with a Keychain key; Linux checks gpg profiles",
+    "tests/stress_15_4_5.py": "Mac branches: keyring stand-in, Homebrew programs, desktop-session check",
+    "tests/test_15_4_5.py": "the Mac checks AES-GCM profiles with a Keychain key; Linux checks gpg profiles",
     "tests/test_14_core.py": "Mac stand-ins for the Keychain; .enc profile names instead of .gpg",
     "tests/test_14_fixes.py": "the stray-mpv checks are Linux-only (the Mac checks run in test_14_macos.py)",
     "install.py": "the macOS application bundle (--app, --remove-app); the Linux copy has the menu entry (--desktop) instead",
@@ -105,7 +110,7 @@ PLATFORM_DIFFERENT: dict[str, str] = {
 }
 
 VERSION_RE = re.compile(r'^__version__\s*=\s*"([^"]+)"', re.MULTILINE)
-# The launcher is named after its version and OS, e.g. 15.4.4_Linux.py: check 4 covers it.
+# The launcher is named after its version and OS, e.g. 15.4.5_Linux.py: check 4 covers it.
 LAUNCHER_RE = re.compile(r"^\d+\.\d+\.\d+_(Linux|Mac)\.py$")
 VERSION_FILE = "ytmusic_cli/constants.py"
 

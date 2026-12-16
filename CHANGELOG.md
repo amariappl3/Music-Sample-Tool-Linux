@@ -165,6 +165,30 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            1366 x 768 and an 800 x 600 screen (skipped without PySide6). test_14_fixes, test_14_state_safety and test_14_install expect
            the new flags and wording.
 
+## CHANGES IN 15.4.5 (over 15.4.4) — faster first track, faster failure report, faster sign-in
+
+- CHG   A new mpv starts while the yt-dlp launcher is tested, instead of after. The test is now the
+        whole wait: the first mpv of a run started and answered in 0.33 to 0.47 s instead of 0.71 to
+        0.85 s (tests/test_14_speed.py), and a local track's first sound came 0.50 to 0.57 s into
+        `play` instead of 0.78 to 0.96 s (Python 3.14, mpv 0.37, yt-dlp 2026.10.26, four cores). If the launcher fails its test,
+        that mpv is stopped and one with the yt-dlp program started, as before.
+- CHG   The launcher is written with --ignore-config --no-plugin-dirs at once. Before, this program
+        loaded yt-dlp's option parser (0.15 to 0.25 s) to ask whether --no-plugin-dirs exists. Now
+        the version the launcher's test prints decides (the option came with yt-dlp 2025.03.21);
+        an older yt-dlp still gets the old check and a launcher without it. The test alone could not
+        tell: yt-dlp prints its version before it checks the other options.
+- CHG   A track that fails is reported as soon as mpv has left it, not after 25 s per attempt.
+        With three attempts a failed `play` took about 89 s to report and now about 21 s offline
+        (most of it the two 5 s pauses between attempts and the follow-up yt-dlp question that finds
+        the reason). The same holds for `play --no-keep-alive` and `queue play`.
+- CHG   The launcher hands a stream link to mpv at once when YouTube asks for no wait (yt-dlp's
+        own rule). Before, it waited up to half a second more. A wait YouTube asks for (an ad
+        before the video) is kept, plus half a second, as before.
+- CHG   Sign-in: yt-dlp's cookie reader is loaded while the browser window is open, so reading the
+        login after you close it takes about 3 ms instead of 0.17 to 0.22 s.
+- TEST  tests/test_speed_floor.py (Linux only, run by the stress test in section J) checks each change
+        and times each step against its floor, measured on the spot (Python loading yt-dlp).
+
 ## CHANGES IN 15.4.4 (over 15.4.3) — playback works again (yt-dlp chooses the YouTube client); an update from a folder with a venv/ inside is no longer refused
 
 - FIX   Streaming failed with "Requested format is not available" (three "did not start playing"

@@ -184,7 +184,7 @@ def _ytdlp_module_isolation_flags() -> tuple[str, ...]:
     check itself fails, a warning says so (once per run, thanks to the cache):
     without that flag, yt-dlp may load plugins from your plugin folders.
 
-    Called by: _ytdlp_for_mpv(), only when the launcher's test run with _ISOLATION_FLAGS failed.
+    Called by: _ytdlp_for_mpv(), only for a yt-dlp older than _NO_PLUGIN_DIRS_SINCE.
     """
     flags = ["--ignore-config"]
     try:
@@ -233,10 +233,13 @@ def _ytdl_launcher_source(private_dir: Path, wait: Optional[float], boot: str, e
     return text
 
 
-# The isolation options every yt-dlp this tool supports knows: --no-plugin-dirs came with yt-dlp 2025.03.21, long
-# before _MIN_YTDLP_VERSION. The launcher is written with both first; only if its test run fails is the slower
-# in-process check (_ytdlp_module_isolation_flags, an import of yt-dlp's option parser) asked. 15.4.5_Linux.
+# The isolation options the launcher passes when yt-dlp is isolated. --no-plugin-dirs came with yt-dlp 2025.03.21
+# (_NO_PLUGIN_DIRS_SINCE), long before _MIN_YTDLP_VERSION. The launcher is written with both, and the version its
+# test run prints says whether that yt-dlp knows them; only an older one makes this process ask yt-dlp's option
+# parser (_ytdlp_module_isolation_flags, a slow import). The test run alone cannot tell: yt-dlp answers --version
+# before it checks the other options. 15.4.5_Linux.
 _ISOLATION_FLAGS = ("--ignore-config", "--no-plugin-dirs")
+_NO_PLUGIN_DIRS_SINCE = "2025.03.21"
 
 
 def _ytdlp_for_mpv(private_dir: Path, while_testing: Optional[Callable[[str], None]] = None) -> str:
@@ -254,16 +257,17 @@ def _ytdlp_for_mpv(private_dir: Path, while_testing: Optional[Callable[[str], No
     it Python loading yt-dlp. 15.4.5_Linux: it runs in the background while `while_testing(launcher path)`
     does other work (the caller starts mpv there, which does not run yt-dlp until it is given a link), and
     the launcher is first written with _ISOLATION_FLAGS instead of asking yt-dlp's option parser in this
-    process. Only when that test fails is the option parser asked; if it then knows fewer options, the
-    launcher is written again with those and tested again, so a yt-dlp without --no-plugin-dirs is still
-    used through the launcher, as before. When the result is not the launcher, the caller must not keep
-    what `while_testing` started with it.
+    process. Only when the version the test prints is older than _NO_PLUGIN_DIRS_SINCE is the option parser
+    asked, and the launcher written again with the options it knows and tested again, so such a yt-dlp is
+    still used through the launcher, as before. When the result is not the launcher, the caller must not
+    keep what `while_testing` started with it.
     Called by: MpvSession._open_persistent_now().
     """
     if _yt_dlp_installed():
         launcher = private_dir / "yt-dlp"
 
         def start_test(extra: list[str]) -> "subprocess.Popen[str]":
+            """Write the launcher with `extra` as its isolation options and start its test run (not waited for)."""
             bootstrap = _ytdl_launcher_source(private_dir, _stream_wait_seconds(), _YTDLP_BOOTSTRAP, extra)
             # -I: no PYTHON* variables (mpv passes on the whole environment), no user site folder, nothing from
             # the current folder. Not -S: with -c there is no entry file to check the start-up files and then
@@ -280,18 +284,19 @@ def _ytdlp_for_mpv(private_dir: Path, while_testing: Optional[Callable[[str], No
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                     cwd=str(private_dir), env=_ytdlp_child_env())
 
-        def test_passed(probe: "subprocess.Popen[str]") -> bool:
+        def test_version(probe: "subprocess.Popen[str]") -> str:
+            """The yt-dlp version the launcher's test run printed, or "" when the test failed."""
             try:
                 out, _err = probe.communicate(timeout=30.0)
             except subprocess.TimeoutExpired:
                 probe.kill()
                 probe.communicate()
-                _trace("_ytdlp_for_mpv", "launcher test gave no answer in 30 s; using the yt-dlp program instead")
-                return False
+                _trace("_ytdlp_for_mpv", "launcher test gave no answer in 30 s")
+                return ""
             if probe.returncode == 0 and out.strip():
-                return True
+                return out.strip().splitlines()[0]
             _trace("_ytdlp_for_mpv", f"launcher test failed (exit {probe.returncode})")
-            return False
+            return ""
 
         isolate = _ytdlp_isolated()
         extra = list(_ISOLATION_FLAGS) if isolate else []
@@ -300,14 +305,15 @@ def _ytdlp_for_mpv(private_dir: Path, while_testing: Optional[Callable[[str], No
             probe = start_test(extra)
             if while_testing is not None:
                 while_testing(str(launcher))
-            ok = test_passed(probe)
-            if not ok and isolate:
+            version = test_version(probe)
+            if version and isolate and _version_tuple(version) < _version_tuple(_NO_PLUGIN_DIRS_SINCE):
                 known = list(_ytdlp_module_isolation_flags())
                 if known != extra:
-                    _trace("_ytdlp_for_mpv", "testing the launcher again with the options this yt-dlp knows")
+                    _trace("_ytdlp_for_mpv", f"yt-dlp {version} is older than {_NO_PLUGIN_DIRS_SINCE}: "
+                           "writing the launcher again with the options it knows")
                     probe = start_test(known)
-                    ok = test_passed(probe)
-            if ok:
+                    version = test_version(probe)
+            if version:
                 return str(launcher)
             _trace("_ytdlp_for_mpv", "using the yt-dlp program instead")
         except OSError as exc:

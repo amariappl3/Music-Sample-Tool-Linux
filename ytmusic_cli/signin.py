@@ -470,6 +470,7 @@ def _preload_cookie_reader() -> None:
     Called by: _run_signin_browser(), right after the browser starts.
     """
     def load() -> None:
+        """Import yt-dlp's cookie reader; trace a failure (the real use reports it)."""
         try:
             import yt_dlp.cookies  # noqa: F401
         except Exception as exc:  # noqa: BLE001 - reported again, properly, by _extract_signin_cookies()
