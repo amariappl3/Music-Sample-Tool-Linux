@@ -279,7 +279,7 @@ two steps.
 * **Never "clean" a path.** `services._upload_args` passes paths exactly as given. Removing a control character
   from `a<newline>b.mp3` gives `ab.mp3`, a different file that may exist; the guards refuse the original with a
   reason instead. Test 5g proves it with a real `ab.mp3` present.
-* **Keeping window and command in step.** `tests/test_15_4_4_sync.py` section 3 lists every `gdrive upload` flag
+* **Keeping window and command in step.** `tests/test_15_4_6_sync.py` section 3 lists every `gdrive upload` flag
   as either a dialog field or terminal-only (with its line on the Help page). A new flag in neither list fails
   the self-check. This check exists because Drive upload first shipped with no window button at all.
 * Tests: `tests/test_gdrive_window.py` sections 5 and 6 (Qt offscreen, the real work runner, a fake downloader);
@@ -321,7 +321,7 @@ moving code into its own module can remove an import cycle.
   function to dodge the cycle. Here it imports nothing from either, so `later.py` imports it at the top like
   any other module, and reading the saved-for-later list no longer loads the whole downloader.
 * Tests: `tests/test_14_core.py` (each field refused with a wrong type), `tests/test_14_podcasts.py` (the
-  podcast field), `tests/test_15_4_4_later.py` (a batch from saved tracks).
+  podcast field), `tests/test_15_4_6_later.py` (a batch from saved tracks).
 
 # Chapter addition: "Retry or skip?" for failed uploads (`ytmusic_cli/gdrive_queue.py`, `background.py`)
 
@@ -375,7 +375,7 @@ What to teach: how to chase a bug that shows up one run in ten, and why "it pass
 
 What to teach: measure before changing, and know when you have reached the floor.
 
-* **Measure the parts.** `python -c pass` takes ~10 ms; `python 15.4.4_Linux.py --version` ~70 ms;
+* **Measure the parts.** `python -c pass` takes ~10 ms; `python 15.4.6_Linux.py --version` ~70 ms;
   `./ytmusic --version` was ~155 ms. So the shell launcher cost more than the whole program. `strace -f -e
   trace=execve` counted 50 helper programs (find, ls, awk ...) per command, each ~1.5 ms.
 * **Same checks, fewer programs.** `find A B C -maxdepth 0 ... -print` checks many paths in one program and
@@ -391,3 +391,30 @@ What to teach: measure before changing, and know when you have reached the floor
   the queue, and the queue's repeated re-reads. Each can be cut, but each changes behaviour that tests and
   help text rely on (error hints, a queue repaired at start, two commands editing the queue at once), so they
   are listed as follow-ups rather than slipped in with a timing fix.
+
+# Chapter addition: the floor of starting a track and of a sign-in (`playback.py`, `tool_commands.py`, `signin.py`)
+
+What to teach: overlap work that waits on different things, stop waiting once the answer is known, and write
+down the floor of each step with the measurement that proves it.
+
+* **Measure each step on its own.** In 15.4.4 a first `play` spent, before mpv even started: `mpv --version`
+  (~55 ms), loading yt-dlp's option parser in the tool (~150 ms, only to learn whether `--no-plugin-dirs`
+  exists), the launcher's test run (~300 ms) and `mpv --list-options` (~55 ms). mpv itself needs ~65 ms to
+  answer, and a local track sounds ~30 ms after it is loaded.
+* **Overlap what does not depend on each other.** mpv only runs yt-dlp once it is given a link, so it can
+  start while the launcher is being tested. If the test fails, that mpv is stopped and another started with the
+  yt-dlp program: the slow path is still correct, only rarer. `_ytdlp_for_mpv(while_testing=...)` is the seam.
+* **Check the check.** The plan was "write the launcher with `--no-plugin-dirs` and let its test fail if yt-dlp
+  does not know it". It would not have failed: yt-dlp prints `--version` before it checks the other options
+  (`python -m yt_dlp --no-such-option --version` exits 0). The version the test prints decides instead.
+  Exercise: find the line in yt_dlp/options.py that makes this so.
+* **The floor.** Starting mpv now takes as long as the launcher test, and the test is one Python loading
+  yt-dlp: `python -I -c "import yt_dlp"` (~250 ms here; tests/test_speed_floor.py measures it on your machine
+  and compares). Removing the test would go below it, but the test is what notices a launcher that cannot run.
+* **Stop waiting when the answer is known.** A failed track used to be waited on for the full 25 s, three times.
+  Once mpv has been on the entry and has left it without sound, nothing brings it back but the tool's own
+  retry, so waiting longer cannot change the answer (`MpvSession._wait_for_entry`, `_attempt_over`).
+* **What stays, and why.** The 0.5 s check that sound keeps flowing (it does not delay the sound, only the
+  prompt), the 5 s pause between attempts, the follow-up yt-dlp question that finds the reason a track failed,
+  a wait YouTube asks for (an ad), and every ownership check of a sign-in browser (~2 ms in all).
+* **Tests:** `tests/test_speed_floor.py`.
