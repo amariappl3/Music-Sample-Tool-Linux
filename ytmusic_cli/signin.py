@@ -152,7 +152,8 @@ def _program_trust(path: str, _depth: int = 0) -> tuple[str, str]:
     looked up only in _TRUSTED_PATH_DIRS, which is also the PATH it runs with.
     "root" means no account but root can change anything on the way, so the
     program cannot be swapped between this check and its start.
-    Called by: _signin_browser_scan(), _check_browser_program(), itself (interpreters).
+    Called by: _signin_browser_scan(), _check_browser_program(), itself (interpreters), note_editors._find()
+    and note_editors.open_in_editor() (the text editors).
     """
     if _depth > 3:
         return ("no", f"{path}: too many interpreters in a row")
@@ -302,7 +303,7 @@ def _browser_launch_env() -> dict[str, str]:
     Every LD_* variable and _UNSAFE_LAUNCH_ENV are removed, and PATH is only
     the _TRUSTED_PATH_DIRS that are root-owned, so a launcher script cannot
     be steered to a program in your home folder.
-    Called by: _run_signin_browser().
+    Called by: _run_signin_browser(), gdrive_auth._open_in_browser(), note_editors.open_in_editor().
     """
     env = {key: value for key, value in os.environ.items()
            if not key.startswith("LD_") and key not in _UNSAFE_LAUNCH_ENV}
@@ -345,7 +346,7 @@ def _is_snap_program(program: str) -> bool:
 
     Checks the path itself, where it really points, and for a small text
     launcher script whether it hands over to snap. Reads at most 8 KB.
-    Called by: _signin_profile_base().
+    Called by: _signin_profile_base(), _signin_browser_scan().
     """
     if program.startswith("/snap/") or os.path.realpath(program) in ("/usr/bin/snap", "/snap/bin/snap"):
         return True
@@ -753,7 +754,8 @@ def _resolve_login(context: str, explicit: Optional[str]) -> Optional[str]:
     login at all, signing in is offered only after a sign-in error
     (_offer_signin_after_error). A saved keyring login named here is opened
     with its password (_open_login). None means: anonymous.
-    Called by: _prepare_login(), _stream_login() (commands_player).
+    Called by: _prepare_login(), _stream_login() (commands_player), services.start_download(),
+    services.queue_saved_for_later().
     """
     text = explicit or _take_once_login()
     if text:
