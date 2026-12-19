@@ -137,8 +137,8 @@ def _unlocked_dir() -> Path:
     An opened login is never written to disk. Without $XDG_RUNTIME_DIR (a
     folder in memory that only you can open, emptied when you log out)
     this refuses with YTMusicWrapperError.
-    Called by: _write_unlocked(), _take_once_login(), _is_unlocked_copy(),
-    _clear_all_logins(), _signin_flow().
+    Called by: _write_unlocked(), _take_once_login(), _is_unlocked_copy(), _clear_all_logins(), _signin_flow(),
+    cookies_command._keep_self_test(), _remove_old_kept_files(), _write_owner_list().
     """
     runtime = os.environ.get("XDG_RUNTIME_DIR", "")
     state = _private_state_dir()
@@ -547,8 +547,8 @@ def _tool_gnupg_home(home: Optional[Path] = None) -> Path:
     If the settings file had to be (re)written, a running agent of ours is
     stopped so the next one starts with the 15-minute limit.
     `home` is for the self-test, which uses a temporary folder.
-    Called by: _gpg(), _gpg_cached_decrypt(), _saved_login_salt(),
-    _agent_hold_password(), _forget_kept_passwords(), _keep_self_test().
+    Called by: _gpg(), _gpg_cached_decrypt(), _saved_login_salt(), _agent_hold_password(), _forget_kept_passwords(),
+    _keep_self_test(), cookies_command._cookies_keep().
     """
     if home is not None:
         return home
@@ -761,8 +761,8 @@ def _remove_old_kept_files() -> None:
 def _secret_tool(arguments: list[str], data: bytes = b"") -> subprocess.CompletedProcess:
     """Run secret-tool (the desktop keyring's command-line tool) with a fixed argument list.
 
-    Called by: _save_keyring_login(), _unlock_keyring_login(), _delete_keyring_login(),
-        save_secret(), load_secret(), delete_secret().
+        Called by: _save_keyring_login(), _unlock_keyring_login(), _delete_keyring_login(), save_secret(),
+        load_secret(), delete_secret(), _keyring_still_holds().
     """
     try:
         tool = _resolve_tool("secret-tool", ("/usr/bin/secret-tool",))
@@ -1035,7 +1035,8 @@ def _require_keyring_tools() -> None:
     bus exists. A keyring that is present but locked or silent is found when
     secret-tool fails (see _keyring_unavailable()), so a working keyring costs
     no extra process.
-    Called by: save_secret(), load_secret(), delete_secret().
+    Called by: save_secret(), load_secret(), delete_secret(), gdrive_auth._check_keyring_first(),
+    gdrive_auth.access_token(), gdrive_auth.keyring_problem(), gdrive_auth.logout(), gdrive_auth.status().
     """
     try:
         _resolve_tool("secret-tool", ("/usr/bin/secret-tool",))

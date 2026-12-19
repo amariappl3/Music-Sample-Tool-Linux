@@ -245,7 +245,7 @@ def _reap_orphan_mpv() -> None:
     younger than _ORPHAN_MIN_AGE (30 seconds, longer than the wait for a new
     mpv's socket), or whose age cannot be read, is spared. The
     full list of checks is at the top of this section.
-    Called by: _prepare_run() at start and at exit, and MpvSession.refresh().
+    Called by: _prepare_run() at start and at exit, services.startup() (the window), and MpvSession.refresh().
     """
     if not sys.platform.startswith("linux"):
         return

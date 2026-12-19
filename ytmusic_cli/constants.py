@@ -45,7 +45,7 @@ def _library_problem(root: Path) -> tuple[Path, str] | None:
     deleted while the walk runs (git's background maintenance removes its own
     lock files, for example) is skipped: what is gone cannot be changed. Any
     other error reading an entry still raises.
-    Called by: _check_library(), updates._repo_problem().
+    Called by: _check_library(), updates._repo_problem(), _load_tracker(), updates._venv_folder_problem().
     """
     me = os.getuid()
 
@@ -118,7 +118,7 @@ def _check_libraries_for(library: str) -> None:
     """Check `library` and every library it runs (_LIBRARY_GROUPS) before it is loaded.
 
     Called by: _ytmusicapi_class(), _yt_dlp(), _yt_dlp_installed(), _acoustid(),
-    ytmusic_gui.launch.run() (for PySide6).
+    ytmusic_gui.launch.run() (for PySide6), and tools/record_fixtures.py.
     """
     for name in _LIBRARY_GROUPS[library]:
         _check_library(name)
@@ -410,7 +410,8 @@ _AAC_BITS_PER_SAMPLE_PER_CHANNEL = 6
 def default_quality(audio_format: str) -> str:
     """The built-in default quality of `audio_format` ("auto" for an unknown one).
 
-    Called by: convert_options().
+    Called by: convert_options(), ConvertPanel._fill_choices(), UploadDialog._fill_qualities(),
+    DownloadsPanel._update_buttons().
     """
     return DEFAULT_AUDIO_QUALITIES.get(audio_format, "auto")
 
@@ -418,7 +419,9 @@ def default_quality(audio_format: str) -> str:
 def quality_problem(audio_format: str, quality: str) -> Optional[str]:
     """Why `quality` does not go with `audio_format` (a sentence), or None when it does.
 
-    Called by: encoding_problem(), cookie_files._PER_FORMAT_SETTINGS (saved defaults).
+    Called by: encoding_problem(), cookie_files._PER_FORMAT_SETTINGS (saved defaults),
+    ytdlp_run._encoding_plan(), commands_download._fill_and_check_encoding(),
+    download_requests._task_from_dict(), services.start_download().
     """
     allowed = AUDIO_QUALITIES.get(audio_format)
     if allowed is None:
