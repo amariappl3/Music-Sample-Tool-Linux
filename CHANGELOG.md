@@ -167,6 +167,8 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
 
 ## CHANGES IN 15.4.6 (over 15.4.5) — the same version on both copies (no change on Linux)
 
+- CHG  Release 15.4.6 is signed with the release key.
+
 - CHG   A version bump only, so both copies are 15.4.6: the Mac copy takes 15.4.5's playback and sign-in
         speedups in its 15.4.6. tests/test_speed_floor.py is now shared and finds mpv with `ps` (the Mac
         has no /proc), and the code comments name Linux 15.4.5 / Mac 15.4.6.
