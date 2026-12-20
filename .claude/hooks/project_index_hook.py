@@ -7,9 +7,9 @@ Claude Code runs this with the event as JSON on stdin and reads JSON from stdout
   PreToolUse         (Grep, Glob) reminds, once per session, to ask the index before searching by hand.
   PostToolUse        (Edit, Write, MultiEdit on a .py file) runs `project_index.py map --check` and,
                      when docs/CODEMAP.md is out of date, says to run `map` (and `callers`).
-  PreToolUse (Bash)  before `git commit`, warns when commits would not be signed (see commit_signing_warning()).
+  PreToolUse (Bash)  before `git commit`, DENIES the commit when it would not be signed (see commit_signing_warning()).
 
-It never blocks a tool and never changes a file: a hook that fails prints nothing and exits 0.
+The only block is an unsigned git commit (PreToolUse deny). It never changes a file: a hook that fails prints nothing and exits 0.
 Standard library only, the same file in the Linux and Mac copies.
 """
 
@@ -103,7 +103,7 @@ def commit_signing_warning(command: str) -> str:
     if not problems:
         return ""
     return ("Warning: this commit would not be signed (" + "; ".join(problems) + "). main requires signed commits "
-            "(a ruleset), so a commit left unsigned here must be re-signed before it is merged. Set up the signing key "
+            "(a ruleset), so an unsigned commit is refused here. Set up the signing key "
             "(see CLAUDE.md, \"Branches, PRs and signing\").")
 
 
@@ -117,6 +117,15 @@ def _answer(event: str, context: str) -> None:
     Called by: main().
     """
     print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": context}}))
+
+
+def _deny(event: str, reason: str) -> None:
+    """Refuse the tool call and say why: Claude Code shows the reason and does not run the command.
+
+    Called by: main().
+    """
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "permissionDecision": "deny",
+                                             "permissionDecisionReason": reason}}))
 
 
 def _reminded_file(session: str) -> Path:
@@ -171,7 +180,7 @@ def main() -> int:
         command = str((event.get("tool_input") or {}).get("command", ""))
         warning = commit_signing_warning(command)
         if warning:
-            _answer(name, warning)
+            _deny(name, warning)
     elif name == "PreToolUse":
         if _remind_once(str(event.get("session_id", ""))):
             _answer(name, PRE_SEARCH)
