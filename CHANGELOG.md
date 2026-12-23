@@ -165,6 +165,27 @@ files are in launcher/lock/. Indented text below is shown exactly as it was writ
            1366 x 768 and an 800 x 600 screen (skipped without PySide6). test_14_fixes, test_14_state_safety and test_14_install expect
            the new flags and wording.
 
+## CHANGES IN 15.5.0 (over 15.4.6) — Settings Apply/Revert for overrides.toml; security review fixes
+
+    - NEW  Settings dialog: Apply saves the oldest mpv and the Python
+           version to overrides.toml. The new file is checked by the same
+           loader before it replaces the old one, so a refused value never
+           removes what was there. A Python version needs a local lock.
+           Revert deletes overrides.toml. The local lock is never changed,
+           so it is the list that comes back after an update.
+    - SEC  Hook: a git commit is refused unless signing is on, the commit
+           email is a GitHub no-reply address, and the command does not
+           turn signing off. A git commit run inside sh -c, bash -c or eval
+           is refused too (checked to 3 levels deep). Squash merges of PRs
+           (gh pr merge --squash, merge_method=squash) are refused, since
+           GitHub signs a squash commit with its own key.
+    - FIX  .DS_Store is ignored, as in the Mac copy, so the .gitignore is
+           the same in both copies.
+    - HELP The README says the stale-update warning is deliberate.
+    - TEST tests/test_venv_folder.py: nothing runs a program from a
+           top-level venv/ (the updater exempts its contents).
+    - TOOL check_copies records the reason for each drift item.
+
 ## CHANGES IN 15.4.6 (over 15.4.5) — the same version on both copies (no change on Linux)
 
 - CHG  Release 15.4.6 is signed with the release key.
